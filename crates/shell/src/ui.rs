@@ -85,6 +85,14 @@ pub mod g {
     pub const EDIT: char = '\u{E70F}';
     pub const KEY: char = '\u{E8D7}';
     pub const STOP: char = '\u{E71A}';
+    pub const AIRPLANE: char = '\u{E709}';
+    pub const HOTSPOT: char = '\u{E704}';
+    pub const SHARE: char = '\u{E72D}';
+    pub const MIXER: char = '\u{E9E9}';
+    pub const LANGUAGE: char = '\u{F2B7}';
+    pub const CAPTIONS: char = '\u{E7F0}';
+    pub const UPDATE: char = '\u{E895}';
+    pub const WIN_QUICK: char = '\u{E9F3}';
     pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
     pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
 }
