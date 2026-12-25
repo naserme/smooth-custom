@@ -129,6 +129,7 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub quick: QuickCfg,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -190,6 +191,7 @@ pub struct Bar {
     pub hidden_apps: Vec<String>,
     pub icons: BTreeMap<String, String>,
     pub start_pins: Option<Vec<String>>,
+    pub start_folders: Vec<StartFolder>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
 }
@@ -208,9 +210,98 @@ impl Bar {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StartFolder {
+    pub name: String,
+    pub apps: Vec<String>,
+}
+
 impl Bar {
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum QuickTile {
+    Quiet,
+    Focus,
+    Theme,
+    Screenshot,
+    ColorPicker,
+    NightLight,
+    Cast,
+    Accessibility,
+    Airplane,
+    Hotspot,
+    Nearby,
+    Project,
+    Vpn,
+    Proxy,
+    EnergySaver,
+    Display,
+    SoundMixer,
+    Language,
+    Captions,
+    TaskManager,
+    WindowsUpdate,
+    Startup,
+    Storage,
+    WinQuick,
+}
+
+impl QuickTile {
+    pub const DEFAULT: &'static [QuickTile] = &[
+        QuickTile::Quiet,
+        QuickTile::Focus,
+        QuickTile::Theme,
+        QuickTile::Screenshot,
+        QuickTile::ColorPicker,
+        QuickTile::NightLight,
+        QuickTile::Cast,
+        QuickTile::Accessibility,
+    ];
+    pub const ALL: &'static [QuickTile] = &[
+        QuickTile::Quiet,
+        QuickTile::Focus,
+        QuickTile::Theme,
+        QuickTile::Screenshot,
+        QuickTile::ColorPicker,
+        QuickTile::NightLight,
+        QuickTile::Cast,
+        QuickTile::Accessibility,
+        QuickTile::Airplane,
+        QuickTile::Hotspot,
+        QuickTile::Nearby,
+        QuickTile::Project,
+        QuickTile::Vpn,
+        QuickTile::Proxy,
+        QuickTile::EnergySaver,
+        QuickTile::Display,
+        QuickTile::SoundMixer,
+        QuickTile::Language,
+        QuickTile::Captions,
+        QuickTile::TaskManager,
+        QuickTile::WindowsUpdate,
+        QuickTile::Startup,
+        QuickTile::Storage,
+        QuickTile::WinQuick,
+    ];
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomQuickTile {
+    pub label: String,
+    pub target: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QuickCfg {
+    pub tiles: Vec<QuickTile>,
+    pub custom: Vec<CustomQuickTile>,
+>>>>>>> 41a0c1a (NASER add StartFolder and customizable QuickCfg models to Smooth config)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -339,8 +430,14 @@ impl Default for Bar {
             hidden_apps: vec![],
             icons: BTreeMap::new(),
             start_pins: None,
+            start_folders: vec![],
             tray_pins: vec![],
         }
+    }
+}
+impl Default for QuickCfg {
+    fn default() -> Self {
+        Self { tiles: QuickTile::DEFAULT.to_vec(), custom: vec![] }
     }
 }
 impl Default for Home {
@@ -419,6 +516,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            quick: section(&t, "quick"),
         };
         c.repair();
         c
@@ -431,6 +529,15 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        for folder in &mut self.bar.start_folders {
+            let trimmed = folder.name.trim();
+            folder.name = if trimmed.is_empty() { "Folder".into() } else { trimmed.to_string() };
+            let mut app_seen = std::collections::HashSet::new();
+            folder.apps.retain(|id| !id.trim().is_empty() && app_seen.insert(id.to_lowercase()));
+        }
+        let mut tile_seen = std::collections::HashSet::new();
+        self.quick.tiles.retain(|t| tile_seen.insert(*t));
+        self.quick.custom.retain(|c| !c.label.trim().is_empty() && !c.target.trim().is_empty());
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
@@ -522,5 +629,20 @@ mod tests {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
+    }
+    #[test]
+    fn start_folders_and_quick_tiles_round_trip_and_dedup() {
+        let mut c = Config::default();
+        c.bar.start_folders = vec![StartFolder { name: "  Dev  ".into(), apps: vec!["Code".into(), "code".into(), "Term".into()] }, StartFolder { name: "   ".into(), apps: vec![] }];
+        c.quick.tiles = vec![QuickTile::Quiet, QuickTile::Airplane, QuickTile::Quiet, QuickTile::TaskManager];
+        c.quick.custom = vec![CustomQuickTile { label: "FerroWin".into(), target: r"D:\software\Installed\FerroWin\FerroWin.exe".into() }, CustomQuickTile { label: "".into(), target: "x".into() }];
+        c.repair();
+        assert_eq!(c.bar.start_folders[0].name, "Dev");
+        assert_eq!(c.bar.start_folders[0].apps, vec!["Code", "Term"]);
+        assert_eq!(c.bar.start_folders[1].name, "Folder");
+        assert_eq!(c.quick.tiles, vec![QuickTile::Quiet, QuickTile::Airplane, QuickTile::TaskManager]);
+        assert_eq!(c.quick.custom.len(), 1);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        assert_eq!(Config::parse("").quick.tiles, QuickTile::DEFAULT.to_vec());
     }
 }
