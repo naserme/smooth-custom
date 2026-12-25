@@ -70,6 +70,34 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(run.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
             v.push(None);
             v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
+            v.push(None);
+            v.push(i(g::FOLDER, tr("New folder"), Act::FolderCreateFromApp(id.clone())));
+            for (idx, f) in st.cfg.bar.start_folders.iter().enumerate().take(6) {
+                if !f.apps.iter().any(|a| a.eq_ignore_ascii_case(id)) {
+                    let label = tr("Add to {}").replace("{}", &f.name);
+                    v.push(i(g::ADD, &label, Act::FolderAddApp(idx, id.clone())));
+                }
+            }
+            if !gone.is_empty() {
+                v.push(None);
+                v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));
+            }
+            v
+        }
+        Menu::StartFolder(idx) => {
+            vec![
+                i(g::FOLDER, tr("Open"), Act::OpenStartFolder(Some(*idx))),
+                i(g::EDIT, tr("Rename"), Act::FolderStartRename(*idx)),
+                None,
+                bad(g::DELETE, tr("Delete folder"), Act::FolderDelete(*idx)),
+            ]
+        }
+        Menu::StartAppFolder(id, idx) => {
+            let [run, _, gone] = search::with_app(st, id);
+            let mut v = vec![i(g::WINDOW, tr("Open"), Act::Launch(id.clone()))];
+            v.extend(run.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
+            v.push(None);
+            v.push(i(g::CLOSE, tr("Remove from folder"), Act::FolderRemoveApp(*idx, id.clone())));
             if !gone.is_empty() {
                 v.push(None);
                 v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));

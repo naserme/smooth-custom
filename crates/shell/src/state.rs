@@ -61,6 +61,8 @@ pub enum Quick {
 pub enum Menu {
     App(String),
     StartApp(String),
+    StartFolder(usize),
+    StartAppFolder(String, usize),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     File(String),
@@ -114,6 +116,7 @@ pub enum Field {
     Filter,
     /// The search in what was copied.
     Clips,
+    FolderName,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -153,6 +156,12 @@ pub enum Act {
     Pin(String),
     Unpin(String),
     StartPin(String, bool),
+    OpenStartFolder(Option<usize>),
+    FolderCreateFromApp(String),
+    FolderAddApp(usize, String),
+    FolderRemoveApp(usize, String),
+    FolderStartRename(usize),
+    FolderDelete(usize),
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
@@ -421,6 +430,8 @@ pub struct State {
     pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+    pub start_folder: Option<usize>,
+    pub renaming_folder: Option<usize>,
 }
 
 impl State {
@@ -501,6 +512,8 @@ impl State {
             main: 0,
             claude_ready: false,
             autostart: false,
+            start_folder: None,
+            renaming_folder: None,
         }
     }
     pub fn today(&self) -> Date {

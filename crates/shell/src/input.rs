@@ -713,6 +713,10 @@ impl App {
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search => {
+                if !self.st.draft(f).is_empty() {
+                    self.st.start_folder = None;
+                    self.st.renaming_folder = None;
+                }
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
@@ -746,6 +750,15 @@ impl App {
                     Some(Field::WifiPassword) => {
                         self.set_field(None);
                         self.forget_password();
+                        self.dirty |= topic::VIEW;
+                    }
+                    Some(Field::FolderName) => {
+                        self.st.renaming_folder = None;
+                        self.set_field(Some(Field::Search));
+                        self.dirty |= topic::VIEW | topic::EDIT;
+                    }
+                    _ if self.panel() == Some(&What::Start) && self.st.start_folder.is_some() => {
+                        self.st.start_folder = None;
                         self.dirty |= topic::VIEW;
                     }
                     _ => self.close(true),

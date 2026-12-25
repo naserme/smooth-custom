@@ -80,6 +80,82 @@ impl App {
                 }
                 self.set(|c| c.bar.start_pins = Some(v));
             }
+            Act::OpenStartFolder(idx) => {
+                self.st.start_folder = idx;
+                self.st.renaming_folder = None;
+                self.set_field(Some(Field::Search));
+                self.dirty |= topic::VIEW | topic::EDIT;
+            }
+            Act::FolderCreateFromApp(id) => {
+                let name = tr("New folder").to_string();
+                let mut idx = 0;
+                self.set(|c| {
+                    for f in &mut c.bar.start_folders {
+                        f.apps.retain(|a| !a.eq_ignore_ascii_case(&id));
+                    }
+                    c.bar.start_folders.push(smooth_core::config::StartFolder { name, apps: vec![id.clone()] });
+                    idx = c.bar.start_folders.len() - 1;
+                    let mut p = c.bar.start_pins.clone().unwrap_or_default();
+                    if !p.iter().any(|x| x.eq_ignore_ascii_case(&id)) && !p.is_empty() {
+                        p.push(id.clone());
+                        c.bar.start_pins = Some(p);
+                    }
+                });
+                self.st.start_folder = Some(idx);
+                self.st.renaming_folder = Some(idx);
+                self.st.drafts.insert(Field::FolderName, TextBox::new(&self.st.cfg.bar.start_folders[idx].name));
+                self.set_field(Some(Field::FolderName));
+                self.dirty |= topic::VIEW | topic::EDIT;
+            }
+            Act::FolderAddApp(idx, id) => {
+                self.set(|c| {
+                    for f in &mut c.bar.start_folders {
+                        f.apps.retain(|a| !a.eq_ignore_ascii_case(&id));
+                    }
+                    if let Some(f) = c.bar.start_folders.get_mut(idx) {
+                        f.apps.push(id.clone());
+                    }
+                });
+                self.dirty |= topic::VIEW;
+            }
+            Act::FolderRemoveApp(idx, id) => {
+                let mut empty = false;
+                self.set(|c| {
+                    if let Some(f) = c.bar.start_folders.get_mut(idx) {
+                        f.apps.retain(|a| !a.eq_ignore_ascii_case(&id));
+                        empty = f.apps.is_empty();
+                    }
+                    if empty {
+                        c.bar.start_folders.remove(idx);
+                    }
+                });
+                if empty && self.st.start_folder == Some(idx) {
+                    self.st.start_folder = None;
+                    self.st.renaming_folder = None;
+                    self.set_field(Some(Field::Search));
+                }
+                self.dirty |= topic::VIEW | topic::EDIT;
+            }
+            Act::FolderStartRename(idx) => {
+                if let Some(f) = self.st.cfg.bar.start_folders.get(idx) {
+                    self.st.start_folder = Some(idx);
+                    self.st.renaming_folder = Some(idx);
+                    self.st.drafts.insert(Field::FolderName, TextBox::new(&f.name));
+                    self.set_field(Some(Field::FolderName));
+                    self.dirty |= topic::VIEW | topic::EDIT;
+                }
+            }
+            Act::FolderDelete(idx) => {
+                self.set(|c| {
+                    if idx < c.bar.start_folders.len() {
+                        c.bar.start_folders.remove(idx);
+                    }
+                });
+                self.st.start_folder = None;
+                self.st.renaming_folder = None;
+                self.set_field(Some(Field::Search));
+                self.dirty |= topic::VIEW | topic::EDIT;
+            }
             Act::Uninstall(id) => {
                 self.expect();
                 self.close(false);
@@ -584,6 +660,19 @@ impl App {
                 }
             }
             Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::FolderName => {
+                if let Some(idx) = self.st.renaming_folder.take() {
+                    let name = if text.is_empty() { tr("Folder").to_string() } else { text };
+                    self.set(|c| {
+                        if let Some(f) = c.bar.start_folders.get_mut(idx) {
+                            f.name = name;
+                        }
+                    });
+                }
+                clear(self);
+                self.set_field(Some(Field::Search));
+                self.dirty |= topic::VIEW;
+            }
         }
     }
     /// Fields that hold a setting take effect when they are left.
