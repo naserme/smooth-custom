@@ -86,6 +86,19 @@ impl App {
                 self.set_field(Some(Field::Search));
                 self.dirty |= topic::VIEW | topic::EDIT;
             }
+            Act::FolderCreateEmpty => {
+                let name = tr("New folder").to_string();
+                let mut idx = 0;
+                self.set(|c| {
+                    c.bar.start_folders.push(smooth_core::config::StartFolder { name, apps: vec![] });
+                    idx = c.bar.start_folders.len() - 1;
+                });
+                self.st.start_folder = Some(idx);
+                self.st.renaming_folder = Some(idx);
+                self.st.drafts.insert(Field::FolderName, TextBox::new(&self.st.cfg.bar.start_folders[idx].name));
+                self.set_field(Some(Field::FolderName));
+                self.dirty |= topic::VIEW | topic::EDIT;
+            }
             Act::FolderCreateFromApp(id) => {
                 let name = tr("New folder").to_string();
                 let mut idx = 0;

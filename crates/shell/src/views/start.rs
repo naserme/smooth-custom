@@ -198,7 +198,10 @@ pub fn body(ui: &mut Ui) {
         }
         return;
     }
-    ui.text(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+    let mut head = a.cut_top(30.0).inset(6.0, 0.0);
+    let btn_w = (ui.p.measure(tr("New folder"), 13.0, 600) + 38.0).min(160.0);
+    ui.button(head.cut_right(btn_w).inset(0.0, 1.0), Some(g::ADD), tr("New folder"), Kind::Normal, Act::FolderCreateEmpty);
+    ui.text(tr("Pinned"), head, 13.0, 600, c.dim);
     let mut entries: Vec<PinEntry<'_>> = st.cfg.bar.start_folders.iter().enumerate().map(|(i, f)| PinEntry::Folder(i, f)).collect();
     entries.extend(loose_pins(st).into_iter().map(PinEntry::App));
     if entries.is_empty() {

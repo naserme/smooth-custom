@@ -158,6 +158,7 @@ pub enum Act {
     Unpin(String),
     StartPin(String, bool),
     OpenStartFolder(Option<usize>),
+    FolderCreateEmpty,
     FolderCreateFromApp(String),
     FolderAddApp(usize, String),
     FolderRemoveApp(usize, String),

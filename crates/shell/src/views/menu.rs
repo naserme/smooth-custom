@@ -77,7 +77,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 v.push(None);
             }
             v.push(i(g::FOLDER, tr("New folder"), Act::FolderCreateFromApp(id.clone())));
-            for (idx, f) in st.cfg.bar.start_folders.iter().enumerate().take(6) {
+            for (idx, f) in st.cfg.bar.start_folders.iter().enumerate().take(12) {
                 if !f.apps.iter().any(|a| a.eq_ignore_ascii_case(id)) {
                     let label = tr("Add to {}").replace("{}", &f.name);
                     v.push(i(g::ADD, &label, Act::FolderAddApp(idx, id.clone())));

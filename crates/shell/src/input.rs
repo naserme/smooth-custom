@@ -39,7 +39,7 @@ pub enum Grab {
     /// An app being moved along the bar.
     App(String, isize),
     /// A pinned app or folder being moved inside Start.
-    StartTile(String, isize),
+    StartTile(String, isize, Option<String>),
     Island(Island),
     /// A window hanging on the pointer by its picture.
     Window,
@@ -144,11 +144,12 @@ impl App {
                         self.grab = Grab::Island(i);
                         self.drag_island(n, i, x);
                     }
-                    (Slot::Pop, Some(key)) if far > APP_DRAG && self.panel() == Some(&What::Start) => {
-                        let place = *place;
+                    (_, Some(key)) if far > APP_DRAG && self.screens[n].surface(*slot).is_some_and(|s| s.what == What::Start) => {
+                        let (slot, place) = (*slot, *place);
                         self.hide_tip();
-                        self.feel(n, Slot::Pop, place, None);
-                        self.grab = Grab::StartTile(key.clone(), h);
+                        self.squeeze(n, slot, false);
+                        self.feel(n, slot, place, None);
+                        self.grab = Grab::StartTile(key.clone(), h, None);
                         self.st.dragging_start = Some(key);
                         self.dirty |= topic::VIEW;
                         self.drag_start_tile(n, x, y);
@@ -478,7 +479,7 @@ impl App {
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
             Grab::App(id, _) => self.drop_app(n, &id),
-            Grab::StartTile(key, _) => self.drop_start_tile(&key),
+            Grab::StartTile(key, _, _) => self.drop_start_tile(&key),
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
@@ -599,24 +600,33 @@ impl App {
         }
     }
     fn drag_start_tile(&mut self, n: usize, x: f32, y: f32) {
-        let Grab::StartTile(drag_key, win) = &self.grab else { return };
-        let (drag_key, win) = (drag_key.clone(), *win);
+        let Grab::StartTile(drag_key, win, last_over) = &self.grab else { return };
+        let (drag_key, win, last_over) = (drag_key.clone(), *win, last_over.clone());
         let over_key = self.screens[n].hit(&self.st, x, y).and_then(|(slot, place)| {
-            if slot != Slot::Pop {
+            if !self.screens[n].surface(slot).is_some_and(|s| s.what == What::Start) {
                 return None;
             }
             self.screens[n].spot(slot, place?).and_then(|(s, _)| s.drag.clone())
         });
         let Some(over_key) = over_key else {
+            self.grab = Grab::StartTile(drag_key, win, None);
             if self.st.drop_folder.take().is_some() {
                 self.dirty |= topic::VIEW;
             }
             return;
         };
+        if over_key == drag_key {
+            self.grab = Grab::StartTile(drag_key, win, None);
+            if self.st.drop_folder.take().is_some() {
+                self.dirty |= topic::VIEW;
+            }
+            return;
+        }
 
         if let Some(a_id) = drag_key.strip_prefix("pin:") {
             if let Some(idx_s) = over_key.strip_prefix("folder:") {
                 let to_idx = idx_s.parse::<usize>().ok();
+                self.grab = Grab::StartTile(drag_key, win, None);
                 if self.st.drop_folder != to_idx {
                     self.st.drop_folder = to_idx;
                     self.dirty |= topic::VIEW;
@@ -626,26 +636,36 @@ impl App {
             if self.st.drop_folder.take().is_some() {
                 self.dirty |= topic::VIEW;
             }
+            if last_over.as_deref() == Some(over_key.as_str()) {
+                return;
+            }
             if let Some(b_id) = over_key.strip_prefix("pin:") {
                 if !a_id.eq_ignore_ascii_case(b_id) {
                     let mut v = crate::views::start::pinned(&self.st);
                     if let (Some(a), Some(b)) = (v.iter().position(|p| p.eq_ignore_ascii_case(a_id)), v.iter().position(|p| p.eq_ignore_ascii_case(b_id))) {
                         move_item(&mut v, a, b);
                         self.set(|c| c.bar.start_pins = Some(v));
+                        self.grab = Grab::StartTile(drag_key, win, Some(over_key));
                     }
                 }
             }
         } else if let Some(a_s) = drag_key.strip_prefix("folder:") {
+            if last_over.as_deref() == Some(over_key.as_str()) {
+                return;
+            }
             if let (Ok(a), Some(b)) = (a_s.parse::<usize>(), over_key.strip_prefix("folder:").and_then(|s| s.parse::<usize>().ok())) {
                 if a != b && a < self.st.cfg.bar.start_folders.len() && b < self.st.cfg.bar.start_folders.len() {
                     self.set(|c| move_item(&mut c.bar.start_folders, a, b));
                     let new_key = format!("folder:{b}");
-                    self.grab = Grab::StartTile(new_key.clone(), win);
+                    self.grab = Grab::StartTile(new_key.clone(), win, Some(over_key));
                     self.st.dragging_start = Some(new_key);
                     self.dirty |= topic::VIEW;
                 }
             }
         } else if let Some(rest_a) = drag_key.strip_prefix("fapp:") {
+            if last_over.as_deref() == Some(over_key.as_str()) {
+                return;
+            }
             if let Some(rest_b) = over_key.strip_prefix("fapp:") {
                 if let (Some((fa, a_id)), Some((fb, b_id))) = (rest_a.split_once(':'), rest_b.split_once(':')) {
                     if let (Ok(ia), Ok(ib)) = (fa.parse::<usize>(), fb.parse::<usize>()) {
@@ -657,6 +677,7 @@ impl App {
                                     }
                                 }
                             });
+                            self.grab = Grab::StartTile(drag_key, win, Some(over_key));
                         }
                     }
                 }
