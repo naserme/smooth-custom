@@ -152,6 +152,7 @@ pub enum Act {
     App(String),
     Windows(String),
     Launch(String),
+    JumpLaunch(os::jumplist::JumpItem),
     Admin(String),
     NewWindow(String),
     Pin(String),
@@ -437,6 +438,7 @@ pub struct State {
     pub renaming_folder: Option<usize>,
     pub dragging_start: Option<String>,
     pub drop_folder: Option<usize>,
+    pub jump_list: Vec<os::jumplist::JumpSection>,
 }
 
 impl State {
@@ -521,6 +523,7 @@ impl State {
             renaming_folder: None,
             dragging_start: None,
             drop_folder: None,
+            jump_list: vec![],
         }
     }
     pub fn today(&self) -> Date {

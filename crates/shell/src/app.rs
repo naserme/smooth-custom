@@ -1617,6 +1617,7 @@ impl App {
     }
     pub fn close_menu(&mut self) {
         if self.shown.menu.take().is_some() {
+            self.st.jump_list.clear();
             self.focus = None;
             self.dirty |= topic::VIEW;
         }
@@ -1626,6 +1627,18 @@ impl App {
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.focus = None;
+        self.st.jump_list = if let What::Menu(Menu::App(id)) = &what {
+            let target = self
+                .st
+                .app(id)
+                .map(|a| a.target.as_str())
+                .filter(|t| !t.is_empty())
+                .or_else(|| self.st.wins.iter().find(|w| self.st.owner.get(&w.hwnd).is_some_and(|o| o == id)).map(|w| w.exe.as_str()))
+                .unwrap_or("");
+            smooth_platform::jumplist::for_app(id, target)
+        } else {
+            vec![]
+        };
         self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
         self.dirty |= topic::VIEW;
         if !self.run.hands_off {

@@ -58,6 +58,13 @@ impl App {
             Act::App(id) => self.app(&id, at.monitor),
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
             Act::Launch(id) => self.launch(id, false),
+            Act::JumpLaunch(item) => {
+                self.expect();
+                self.close(false);
+                util::thread("jump", move || {
+                    smooth_platform::jumplist::launch(&item);
+                });
+            }
             Act::Admin(id) => self.launch(id, true),
             Act::NewWindow(id) => self.launch(id, false),
             Act::Pin(id) => {

@@ -4,7 +4,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_core::i18n::tr;
-use smooth_core::rect;
+use smooth_core::{rect, Rect};
 use smooth_core::removal::{self, Remove};
 use smooth_core::stash::StashKind;
 
@@ -15,9 +15,35 @@ struct Item {
     bad: bool,
 }
 const ROW: f32 = 34.0;
+const SECTION_ROW: f32 = 24.0;
 const GAP: f32 = 9.0;
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
+/// Marks a non-clickable section header (for Jump Lists).
+const SECTION: char = '\u{200B}';
+
+fn jump_glyph(item: &smooth_platform::jumplist::JumpItem) -> char {
+    if item.is_task {
+        g::BOLT
+    } else if item.args.contains("http://") || item.args.contains("https://") {
+        g::GLOBE
+    } else if item.args.contains("--folder-uri")
+        || std::path::Path::new(&item.target).is_dir()
+        || std::path::Path::new(item.args.trim().trim_matches('"')).is_dir()
+    {
+        g::FOLDER
+    } else {
+        g::FILE
+    }
+}
+
+fn item_h(it: &Option<Item>) -> f32 {
+    match it {
+        None => GAP,
+        Some(x) if x.glyph == SECTION => SECTION_ROW,
+        Some(_) => ROW,
+    }
+}
 
 /// Names what the uninstaller belongs to, which may be more than the app that was clicked.
 pub fn question(st: &State, id: &str) -> String {
@@ -37,6 +63,21 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let open = windows > 0;
             let game = id.starts_with("steam:");
             let mut v = vec![];
+            if !st.jump_list.is_empty() {
+                for sec in &st.jump_list {
+                    let heading = match sec.title.as_str() {
+                        "Recent" => tr("Recent"),
+                        "Frequent" => tr("Frequent"),
+                        "Tasks" => tr("Tasks"),
+                        other => other,
+                    };
+                    v.push(Some(Item { glyph: SECTION, label: heading.into(), act: Act::None, bad: false }));
+                    for it in &sec.items {
+                        v.push(i(jump_glyph(it), &it.title, Act::JumpLaunch(it.clone())));
+                    }
+                }
+                v.push(None);
+            }
             if open && !game {
                 v.push(i(g::ADD, tr("New window"), Act::NewWindow(id.clone())));
             } else if !open {
@@ -187,20 +228,30 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let v = items(st, ctx.monitor, m);
-    let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 });
-    let w = w.fold(120.0, f32::max).min(320.0);
-    (w.ceil() + 68.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 14.0)
+    let w = v.iter().flatten().map(|i| {
+        let sz = if i.glyph == SECTION { 11.5 } else { 13.0 };
+        let wt = if i.glyph == QUESTION || i.glyph == SECTION { 600 } else { 400 };
+        sh.measure(&i.label, sz, wt, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 }
+    });
+    let w = w.fold(120.0, f32::max).min(300.0);
+    let h = v.iter().map(item_h).sum::<f32>() + 14.0;
+    let max_h = (ctx.h - 96.0).max(200.0);
+    ((w.ceil() + 68.0).min(360.0), h.min(max_h))
 }
 
-pub fn draw(ui: &mut Ui, m: &Menu) {
+fn paint_items(ui: &mut Ui, mut a: Rect, list: Vec<Option<Item>>) {
     let c = ui.c;
-    let mut a = ui.p.area().inset(7.0, 7.0);
-    for i in items(ui.st, ui.ctx.monitor, m) {
+    for i in list {
         let Some(i) = i else {
             let r = a.cut_top(GAP);
             ui.p.fill(rect(r.x + 8.0, r.cy() - 0.5, r.w - 16.0, 1.0), 0.0, c.line);
             continue;
         };
+        if i.glyph == SECTION {
+            let r = a.cut_top(SECTION_ROW);
+            ui.text(&i.label, r.inset(11.0, 0.0), 11.5, 600, c.dim);
+            continue;
+        }
         let r = a.cut_top(ROW);
         if i.glyph == QUESTION {
             ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
@@ -213,4 +264,21 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
         q.cut_left(12.0);
         ui.text(&i.label, q, 13.0, 400, col);
     }
+}
+
+pub fn draw(ui: &mut Ui, m: &Menu) {
+    let a = ui.p.area().inset(7.0, 7.0);
+    let list = items(ui.st, ui.ctx.monitor, m);
+    let total: f32 = list.iter().map(item_h).sum();
+    if total > a.h + 0.5 {
+        ui.out.body = Some((a, total));
+    } else {
+        paint_items(ui, a, list);
+    }
+}
+
+pub fn body(ui: &mut Ui, m: &Menu) {
+    let a = ui.p.area();
+    let list = items(ui.st, ui.ctx.monitor, m);
+    paint_items(ui, a, list);
 }
