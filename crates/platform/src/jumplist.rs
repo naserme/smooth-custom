@@ -281,7 +281,7 @@ fn read_custom_file(file: &Path, app_id: &str) -> Vec<JumpSection> {
                 if !read_exact(&stm, &mut tb) {
                     break;
                 }
-                let title_raw = String::from_utf16_lossy(&tb.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect::<Vec<_>>());
+                let title_raw = String::from_utf16_lossy(&tb.as_chunks::<2>().0.iter().map(|p| u16::from_le_bytes(*p)).collect::<Vec<_>>());
                 let title = resolve_indirect(&title_raw);
                 let Some(count) = read_u32(&stm) else { break };
                 if count > 64 {
