@@ -302,7 +302,6 @@ pub struct CustomQuickTile {
 pub struct QuickCfg {
     pub tiles: Vec<QuickTile>,
     pub custom: Vec<CustomQuickTile>,
->>>>>>> 41a0c1a (NASER add StartFolder and customizable QuickCfg models to Smooth config)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
