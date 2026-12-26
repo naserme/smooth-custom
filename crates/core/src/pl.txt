@@ -527,3 +527,5 @@ Updates = Aktualizacje
 Startup = Autostart
 Storage = Pamięć
 Windows panel = Panel Windows
+Move left = Przesuń w lewo
+Move right = Przesuń w prawo

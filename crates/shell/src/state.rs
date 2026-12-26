@@ -163,6 +163,7 @@ pub enum Act {
     FolderRemoveApp(usize, String),
     FolderStartRename(usize),
     FolderDelete(usize),
+    StartMove(String, isize),
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
@@ -433,6 +434,8 @@ pub struct State {
     pub autostart: bool,
     pub start_folder: Option<usize>,
     pub renaming_folder: Option<usize>,
+    pub dragging_start: Option<String>,
+    pub drop_folder: Option<usize>,
 }
 
 impl State {
@@ -515,6 +518,8 @@ impl State {
             autostart: false,
             start_folder: None,
             renaming_folder: None,
+            dragging_start: None,
+            drop_folder: None,
         }
     }
     pub fn today(&self) -> Date {

@@ -1535,6 +1535,8 @@ impl App {
                 (self.st.results, self.st.selected) = (vec![], 0);
                 self.st.start_folder = None;
                 self.st.renaming_folder = None;
+                self.st.dragging_start = None;
+                self.st.drop_folder = None;
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
                 if self.st.cfg.search.recent {
@@ -1599,6 +1601,8 @@ impl App {
         self.focus = None;
         self.soft = false;
         self.switch_cursor = None;
+        self.st.dragging_start = None;
+        self.st.drop_folder = None;
         self.dirty |= topic::VIEW;
         self.later(Tick::Trim, 5000);
         let mine = wins::foreground();

@@ -156,6 +156,45 @@ impl App {
                 self.set_field(Some(Field::Search));
                 self.dirty |= topic::VIEW | topic::EDIT;
             }
+            Act::StartMove(key, delta) => {
+                use smooth_core::layout::move_item;
+                if let Some(id) = key.strip_prefix("pin:") {
+                    let mut v = crate::views::start::pinned(&self.st);
+                    if let Some(a) = v.iter().position(|p| p.eq_ignore_ascii_case(id)) {
+                        let b = (a as isize + delta).clamp(0, v.len().saturating_sub(1) as isize) as usize;
+                        if a != b {
+                            move_item(&mut v, a, b);
+                            self.set(|c| c.bar.start_pins = Some(v));
+                        }
+                    }
+                } else if let Some(idx_s) = key.strip_prefix("folder:") {
+                    if let Ok(a) = idx_s.parse::<usize>() {
+                        let len = self.st.cfg.bar.start_folders.len();
+                        if a < len {
+                            let b = (a as isize + delta).clamp(0, len.saturating_sub(1) as isize) as usize;
+                            if a != b {
+                                self.set(|c| move_item(&mut c.bar.start_folders, a, b));
+                            }
+                        }
+                    }
+                } else if let Some(rest) = key.strip_prefix("fapp:") {
+                    if let Some((idx_s, id)) = rest.split_once(':') {
+                        if let Ok(idx) = idx_s.parse::<usize>() {
+                            self.set(|c| {
+                                if let Some(f) = c.bar.start_folders.get_mut(idx) {
+                                    if let Some(a) = f.apps.iter().position(|p| p.eq_ignore_ascii_case(id)) {
+                                        let b = (a as isize + delta).clamp(0, f.apps.len().saturating_sub(1) as isize) as usize;
+                                        if a != b {
+                                            move_item(&mut f.apps, a, b);
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+                self.dirty |= topic::VIEW;
+            }
             Act::Uninstall(id) => {
                 self.expect();
                 self.close(false);

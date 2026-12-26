@@ -115,14 +115,25 @@ fn recent(st: &State) -> usize {
     }
 }
 
-fn tile(ui: &mut Ui, r: Rect, id: &str, folder: Option<usize>) {
+fn tile(ui: &mut Ui, r: Rect, id: &str, folder: Option<usize>, draggable: bool) {
     let name = ui.st.app_name(id);
     let q = r.inset(4.0, 3.0);
+    let drag_key = draggable.then(|| match folder {
+        Some(idx) => format!("fapp:{idx}:{id}"),
+        None => format!("pin:{id}"),
+    });
+    if let Some(dk) = &drag_key {
+        if ui.st.dragging_start.as_deref() == Some(dk.as_str()) {
+            ui.p.fill(q, 16.0, ui.c.accent.alpha(0.22));
+        }
+    }
     let menu = match folder {
         Some(idx) => Menu::StartAppFolder(id.into(), idx),
         None => Menu::StartApp(id.into()),
     };
-    ui.spot(q, &name, 16.0, Act::Launch(id.into())).alt = Act::Open(What::Menu(menu));
+    let s = ui.spot(q, &name, 16.0, Act::Launch(id.into()));
+    s.alt = Act::Open(What::Menu(menu));
+    s.drag = drag_key;
     let key = ui.st.cfg.bar.icons.get(id).map_or(id, |s| s.as_str());
     ui.picture(&IconRef::App(key.into()), rect(q.cx() - 20.0, q.y + 12.0, 40.0, 40.0));
     ui.center(&name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, ui.c.text);
@@ -130,7 +141,15 @@ fn tile(ui: &mut Ui, r: Rect, id: &str, folder: Option<usize>) {
 
 fn folder_tile(ui: &mut Ui, r: Rect, idx: usize, folder: &StartFolder) {
     let q = r.inset(4.0, 3.0);
-    ui.spot(q, &folder.name, 16.0, Act::OpenStartFolder(Some(idx))).alt = Act::Open(What::Menu(Menu::StartFolder(idx)));
+    let drag_key = format!("folder:{idx}");
+    if ui.st.drop_folder == Some(idx) {
+        ui.p.fill(q, 16.0, ui.c.accent.alpha(0.32));
+    } else if ui.st.dragging_start.as_deref() == Some(drag_key.as_str()) {
+        ui.p.fill(q, 16.0, ui.c.accent.alpha(0.22));
+    }
+    let s = ui.spot(q, &folder.name, 16.0, Act::OpenStartFolder(Some(idx)));
+    s.alt = Act::Open(What::Menu(Menu::StartFolder(idx)));
+    s.drag = Some(drag_key);
     let box_r = rect(q.cx() - 22.0, q.y + 10.0, 44.0, 44.0);
     ui.p.fill(box_r, 12.0, ui.c.card);
     if folder.apps.is_empty() {
@@ -174,7 +193,7 @@ pub fn body(ui: &mut Ui) {
         }
         for row in folder.apps.chunks(COLS) {
             for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-                tile(ui, r, id, Some(idx));
+                tile(ui, r, id, Some(idx), true);
             }
         }
         return;
@@ -189,7 +208,7 @@ pub fn body(ui: &mut Ui) {
         for (entry, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
             match entry {
                 PinEntry::Folder(idx, f) => folder_tile(ui, r, *idx, f),
-                PinEntry::App(id) => tile(ui, r, id, None),
+                PinEntry::App(id) => tile(ui, r, id, None, true),
             }
         }
     }
@@ -212,7 +231,7 @@ pub fn body(ui: &mut Ui) {
     }
     for row in listed(st).chunks(COLS) {
         for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, &app.id, None);
+            tile(ui, r, &app.id, None, false);
         }
     }
 }

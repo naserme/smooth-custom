@@ -71,6 +71,11 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.push(None);
             v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
             v.push(None);
+            if crate::views::start::pinned(st).iter().any(|p| p.eq_ignore_ascii_case(id)) {
+                v.push(i(g::LEFT, tr("Move left"), Act::StartMove(format!("pin:{id}"), -1)));
+                v.push(i(g::RIGHT, tr("Move right"), Act::StartMove(format!("pin:{id}"), 1)));
+                v.push(None);
+            }
             v.push(i(g::FOLDER, tr("New folder"), Act::FolderCreateFromApp(id.clone())));
             for (idx, f) in st.cfg.bar.start_folders.iter().enumerate().take(6) {
                 if !f.apps.iter().any(|a| a.eq_ignore_ascii_case(id)) {
@@ -89,6 +94,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 i(g::FOLDER, tr("Open"), Act::OpenStartFolder(Some(*idx))),
                 i(g::EDIT, tr("Rename"), Act::FolderStartRename(*idx)),
                 None,
+                i(g::LEFT, tr("Move left"), Act::StartMove(format!("folder:{idx}"), -1)),
+                i(g::RIGHT, tr("Move right"), Act::StartMove(format!("folder:{idx}"), 1)),
+                None,
                 bad(g::DELETE, tr("Delete folder"), Act::FolderDelete(*idx)),
             ]
         }
@@ -96,6 +104,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let [run, _, gone] = search::with_app(st, id);
             let mut v = vec![i(g::WINDOW, tr("Open"), Act::Launch(id.clone()))];
             v.extend(run.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
+            v.push(None);
+            v.push(i(g::LEFT, tr("Move left"), Act::StartMove(format!("fapp:{idx}:{id}"), -1)));
+            v.push(i(g::RIGHT, tr("Move right"), Act::StartMove(format!("fapp:{idx}:{id}"), 1)));
             v.push(None);
             v.push(i(g::CLOSE, tr("Remove from folder"), Act::FolderRemoveApp(*idx, id.clone())));
             if !gone.is_empty() {

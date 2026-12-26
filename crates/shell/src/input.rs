@@ -38,6 +38,8 @@ pub enum Grab {
     Text(Field, Slot),
     /// An app being moved along the bar.
     App(String, isize),
+    /// A pinned app or folder being moved inside Start.
+    StartTile(String, isize),
     Island(Island),
     /// A window hanging on the pointer by its picture.
     Window,
@@ -142,6 +144,15 @@ impl App {
                         self.grab = Grab::Island(i);
                         self.drag_island(n, i, x);
                     }
+                    (Slot::Pop, Some(key)) if far > APP_DRAG && self.panel() == Some(&What::Start) => {
+                        let place = *place;
+                        self.hide_tip();
+                        self.feel(n, Slot::Pop, place, None);
+                        self.grab = Grab::StartTile(key.clone(), h);
+                        self.st.dragging_start = Some(key);
+                        self.dirty |= topic::VIEW;
+                        self.drag_start_tile(n, x, y);
+                    }
                     (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
                         let (place, px, py) = (*place, *px, *py);
                         let Some((Act::Window(win), r)) = self.screens[n].spot(Slot::Pop, place).map(|(s, r)| (s.act.clone(), r)) else { return };
@@ -167,6 +178,7 @@ impl App {
                 self.place_caret(n, slot, f, x, true);
             }
             Grab::App(..) => self.drag_app(n, x),
+            Grab::StartTile(..) => self.drag_start_tile(n, x, y),
             Grab::Island(i) => {
                 let i = *i;
                 self.drag_island(n, i, x);
@@ -466,6 +478,7 @@ impl App {
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
             Grab::App(id, _) => self.drop_app(n, &id),
+            Grab::StartTile(key, _) => self.drop_start_tile(&key),
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
@@ -493,6 +506,11 @@ impl App {
                 if let Some(n) = self.index(win) {
                     self.drop_app(n, &id);
                 }
+            }
+            Grab::StartTile(..) => {
+                self.st.dragging_start = None;
+                self.st.drop_folder = None;
+                self.dirty |= topic::VIEW;
             }
             Grab::Island(..) => {
                 self.shown.held = None;
@@ -579,6 +597,87 @@ impl App {
         if pins != self.st.pins() {
             self.set(|c| c.bar.pins = Some(pins));
         }
+    }
+    fn drag_start_tile(&mut self, n: usize, x: f32, y: f32) {
+        let Grab::StartTile(drag_key, win) = &self.grab else { return };
+        let (drag_key, win) = (drag_key.clone(), *win);
+        let over_key = self.screens[n].hit(&self.st, x, y).and_then(|(slot, place)| {
+            if slot != Slot::Pop {
+                return None;
+            }
+            self.screens[n].spot(slot, place?).and_then(|(s, _)| s.drag.clone())
+        });
+        let Some(over_key) = over_key else {
+            if self.st.drop_folder.take().is_some() {
+                self.dirty |= topic::VIEW;
+            }
+            return;
+        };
+
+        if let Some(a_id) = drag_key.strip_prefix("pin:") {
+            if let Some(idx_s) = over_key.strip_prefix("folder:") {
+                let to_idx = idx_s.parse::<usize>().ok();
+                if self.st.drop_folder != to_idx {
+                    self.st.drop_folder = to_idx;
+                    self.dirty |= topic::VIEW;
+                }
+                return;
+            }
+            if self.st.drop_folder.take().is_some() {
+                self.dirty |= topic::VIEW;
+            }
+            if let Some(b_id) = over_key.strip_prefix("pin:") {
+                if !a_id.eq_ignore_ascii_case(b_id) {
+                    let mut v = crate::views::start::pinned(&self.st);
+                    if let (Some(a), Some(b)) = (v.iter().position(|p| p.eq_ignore_ascii_case(a_id)), v.iter().position(|p| p.eq_ignore_ascii_case(b_id))) {
+                        move_item(&mut v, a, b);
+                        self.set(|c| c.bar.start_pins = Some(v));
+                    }
+                }
+            }
+        } else if let Some(a_s) = drag_key.strip_prefix("folder:") {
+            if let (Ok(a), Some(b)) = (a_s.parse::<usize>(), over_key.strip_prefix("folder:").and_then(|s| s.parse::<usize>().ok())) {
+                if a != b && a < self.st.cfg.bar.start_folders.len() && b < self.st.cfg.bar.start_folders.len() {
+                    self.set(|c| move_item(&mut c.bar.start_folders, a, b));
+                    let new_key = format!("folder:{b}");
+                    self.grab = Grab::StartTile(new_key.clone(), win);
+                    self.st.dragging_start = Some(new_key);
+                    self.dirty |= topic::VIEW;
+                }
+            }
+        } else if let Some(rest_a) = drag_key.strip_prefix("fapp:") {
+            if let Some(rest_b) = over_key.strip_prefix("fapp:") {
+                if let (Some((fa, a_id)), Some((fb, b_id))) = (rest_a.split_once(':'), rest_b.split_once(':')) {
+                    if let (Ok(ia), Ok(ib)) = (fa.parse::<usize>(), fb.parse::<usize>()) {
+                        if ia == ib && !a_id.eq_ignore_ascii_case(b_id) {
+                            self.set(|c| {
+                                if let Some(f) = c.bar.start_folders.get_mut(ia) {
+                                    if let (Some(a), Some(b)) = (f.apps.iter().position(|p| p.eq_ignore_ascii_case(a_id)), f.apps.iter().position(|p| p.eq_ignore_ascii_case(b_id))) {
+                                        move_item(&mut f.apps, a, b);
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fn drop_start_tile(&mut self, drag_key: &str) {
+        let drop_target = self.st.drop_folder.take();
+        self.st.dragging_start = None;
+        if let (Some(app_id), Some(to_idx)) = (drag_key.strip_prefix("pin:"), drop_target) {
+            let app_id = app_id.to_string();
+            self.set(|c| {
+                for f in &mut c.bar.start_folders {
+                    f.apps.retain(|a| !a.eq_ignore_ascii_case(&app_id));
+                }
+                if let Some(f) = c.bar.start_folders.get_mut(to_idx) {
+                    f.apps.push(app_id);
+                }
+            });
+        }
+        self.dirty |= topic::VIEW;
     }
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {
         self.shown.held = Some((i, x));
