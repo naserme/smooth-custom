@@ -623,7 +623,17 @@ impl App {
             return;
         }
 
-        if let Some(a_id) = drag_key.strip_prefix("pin:") {
+        let resolve_tok = |st: &State, key: &str| -> Option<String> {
+            if let Some(id) = key.strip_prefix("pin:") {
+                Some(id.to_string())
+            } else if let Some(idx_s) = key.strip_prefix("folder:") {
+                idx_s.parse::<usize>().ok().and_then(|idx| st.cfg.bar.start_folders.get(idx).map(|f| format!("folder:{}", f.name)))
+            } else {
+                None
+            }
+        };
+
+        if let Some(_a_id) = drag_key.strip_prefix("pin:") {
             if let Some(idx_s) = over_key.strip_prefix("folder:") {
                 let to_idx = idx_s.parse::<usize>().ok();
                 self.grab = Grab::StartTile(drag_key, win, None);
@@ -639,27 +649,28 @@ impl App {
             if last_over.as_deref() == Some(over_key.as_str()) {
                 return;
             }
-            if let Some(b_id) = over_key.strip_prefix("pin:") {
-                if !a_id.eq_ignore_ascii_case(b_id) {
-                    let mut v = crate::views::start::pinned(&self.st);
-                    if let (Some(a), Some(b)) = (v.iter().position(|p| p.eq_ignore_ascii_case(a_id)), v.iter().position(|p| p.eq_ignore_ascii_case(b_id))) {
-                        move_item(&mut v, a, b);
-                        self.set(|c| c.bar.start_pins = Some(v));
+            if let (Some(a_tok), Some(b_tok)) = (resolve_tok(&self.st, &drag_key), resolve_tok(&self.st, &over_key)) {
+                if !a_tok.eq_ignore_ascii_case(&b_tok) {
+                    let mut tokens = crate::views::start::entry_tokens(&self.st);
+                    if let (Some(a), Some(b)) = (tokens.iter().position(|p| p.eq_ignore_ascii_case(&a_tok)), tokens.iter().position(|p| p.eq_ignore_ascii_case(&b_tok))) {
+                        move_item(&mut tokens, a, b);
+                        self.set(|c| c.bar.start_pins = Some(tokens));
                         self.grab = Grab::StartTile(drag_key, win, Some(over_key));
                     }
                 }
             }
-        } else if let Some(a_s) = drag_key.strip_prefix("folder:") {
+        } else if drag_key.starts_with("folder:") {
             if last_over.as_deref() == Some(over_key.as_str()) {
                 return;
             }
-            if let (Ok(a), Some(b)) = (a_s.parse::<usize>(), over_key.strip_prefix("folder:").and_then(|s| s.parse::<usize>().ok())) {
-                if a != b && a < self.st.cfg.bar.start_folders.len() && b < self.st.cfg.bar.start_folders.len() {
-                    self.set(|c| move_item(&mut c.bar.start_folders, a, b));
-                    let new_key = format!("folder:{b}");
-                    self.grab = Grab::StartTile(new_key.clone(), win, Some(over_key));
-                    self.st.dragging_start = Some(new_key);
-                    self.dirty |= topic::VIEW;
+            if let (Some(a_tok), Some(b_tok)) = (resolve_tok(&self.st, &drag_key), resolve_tok(&self.st, &over_key)) {
+                if !a_tok.eq_ignore_ascii_case(&b_tok) {
+                    let mut tokens = crate::views::start::entry_tokens(&self.st);
+                    if let (Some(a), Some(b)) = (tokens.iter().position(|p| p.eq_ignore_ascii_case(&a_tok)), tokens.iter().position(|p| p.eq_ignore_ascii_case(&b_tok))) {
+                        move_item(&mut tokens, a, b);
+                        self.set(|c| c.bar.start_pins = Some(tokens));
+                        self.grab = Grab::StartTile(drag_key, win, Some(over_key));
+                    }
                 }
             }
         } else if let Some(rest_a) = drag_key.strip_prefix("fapp:") {
@@ -689,13 +700,16 @@ impl App {
         self.st.dragging_start = None;
         if let (Some(app_id), Some(to_idx)) = (drag_key.strip_prefix("pin:"), drop_target) {
             let app_id = app_id.to_string();
+            let mut tokens = crate::views::start::entry_tokens(&self.st);
             self.set(|c| {
+                tokens.retain(|t| !t.eq_ignore_ascii_case(&app_id));
                 for f in &mut c.bar.start_folders {
                     f.apps.retain(|a| !a.eq_ignore_ascii_case(&app_id));
                 }
                 if let Some(f) = c.bar.start_folders.get_mut(to_idx) {
                     f.apps.push(app_id);
                 }
+                c.bar.start_pins = Some(tokens);
             });
         }
         self.dirty |= topic::VIEW;

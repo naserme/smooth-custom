@@ -73,12 +73,26 @@ impl App {
                 self.set(|c| c.bar.pins = Some(v));
             }
             Act::StartPin(id, on) => {
-                let mut v = crate::views::start::pinned(&self.st);
-                v.retain(|p| *p != id);
-                if on {
-                    v.push(id);
-                }
-                self.set(|c| c.bar.start_pins = Some(v));
+                let mut tokens = crate::views::start::entry_tokens(&self.st);
+                self.set(|c| {
+                    tokens.retain(|p| !p.eq_ignore_ascii_case(&id));
+                    if on {
+                        tokens.push(id.clone());
+                    } else {
+                        let mut empty_names = vec![];
+                        c.bar.start_folders.retain_mut(|f| {
+                            f.apps.retain(|a| !a.eq_ignore_ascii_case(&id));
+                            if f.apps.is_empty() {
+                                empty_names.push(format!("folder:{}", f.name));
+                                false
+                            } else {
+                                true
+                            }
+                        });
+                        tokens.retain(|t| !empty_names.iter().any(|e| t.eq_ignore_ascii_case(e)));
+                    }
+                    c.bar.start_pins = Some(tokens);
+                });
             }
             Act::OpenStartFolder(idx) => {
                 self.st.start_folder = idx;
@@ -88,10 +102,13 @@ impl App {
             }
             Act::FolderCreateEmpty => {
                 let name = tr("New folder").to_string();
+                let mut tokens = crate::views::start::entry_tokens(&self.st);
                 let mut idx = 0;
                 self.set(|c| {
+                    tokens.insert(0, format!("folder:{name}"));
                     c.bar.start_folders.push(smooth_core::config::StartFolder { name, apps: vec![] });
                     idx = c.bar.start_folders.len() - 1;
+                    c.bar.start_pins = Some(tokens);
                 });
                 self.st.start_folder = Some(idx);
                 self.st.renaming_folder = Some(idx);
@@ -101,18 +118,21 @@ impl App {
             }
             Act::FolderCreateFromApp(id) => {
                 let name = tr("New folder").to_string();
+                let mut tokens = crate::views::start::entry_tokens(&self.st);
                 let mut idx = 0;
                 self.set(|c| {
                     for f in &mut c.bar.start_folders {
                         f.apps.retain(|a| !a.eq_ignore_ascii_case(&id));
                     }
+                    let tok = format!("folder:{name}");
+                    if let Some(pos) = tokens.iter().position(|x| x.eq_ignore_ascii_case(&id)) {
+                        tokens[pos] = tok;
+                    } else {
+                        tokens.insert(0, tok);
+                    }
                     c.bar.start_folders.push(smooth_core::config::StartFolder { name, apps: vec![id.clone()] });
                     idx = c.bar.start_folders.len() - 1;
-                    let mut p = c.bar.start_pins.clone().unwrap_or_default();
-                    if !p.iter().any(|x| x.eq_ignore_ascii_case(&id)) && !p.is_empty() {
-                        p.push(id.clone());
-                        c.bar.start_pins = Some(p);
-                    }
+                    c.bar.start_pins = Some(tokens);
                 });
                 self.st.start_folder = Some(idx);
                 self.st.renaming_folder = Some(idx);
@@ -121,26 +141,44 @@ impl App {
                 self.dirty |= topic::VIEW | topic::EDIT;
             }
             Act::FolderAddApp(idx, id) => {
+                let mut tokens = crate::views::start::entry_tokens(&self.st);
                 self.set(|c| {
+                    tokens.retain(|t| !t.eq_ignore_ascii_case(&id));
                     for f in &mut c.bar.start_folders {
                         f.apps.retain(|a| !a.eq_ignore_ascii_case(&id));
                     }
                     if let Some(f) = c.bar.start_folders.get_mut(idx) {
                         f.apps.push(id.clone());
                     }
+                    c.bar.start_pins = Some(tokens);
                 });
                 self.dirty |= topic::VIEW;
             }
             Act::FolderRemoveApp(idx, id) => {
+                let mut tokens = crate::views::start::entry_tokens(&self.st);
                 let mut empty = false;
                 self.set(|c| {
+                    let fname = c.bar.start_folders.get(idx).map(|f| f.name.clone()).unwrap_or_default();
                     if let Some(f) = c.bar.start_folders.get_mut(idx) {
                         f.apps.retain(|a| !a.eq_ignore_ascii_case(&id));
                         empty = f.apps.is_empty();
                     }
+                    let ftok = format!("folder:{fname}");
                     if empty {
                         c.bar.start_folders.remove(idx);
+                        if let Some(pos) = tokens.iter().position(|t| t.eq_ignore_ascii_case(&ftok)) {
+                            tokens[pos] = id.clone();
+                        } else {
+                            tokens.push(id.clone());
+                        }
+                    } else if !tokens.iter().any(|t| t.eq_ignore_ascii_case(&id)) {
+                        if let Some(pos) = tokens.iter().position(|t| t.eq_ignore_ascii_case(&ftok)) {
+                            tokens.insert(pos + 1, id.clone());
+                        } else {
+                            tokens.push(id.clone());
+                        }
                     }
+                    c.bar.start_pins = Some(tokens);
                 });
                 if empty && self.st.start_folder == Some(idx) {
                     self.st.start_folder = None;
@@ -159,9 +197,17 @@ impl App {
                 }
             }
             Act::FolderDelete(idx) => {
+                let mut tokens = crate::views::start::entry_tokens(&self.st);
                 self.set(|c| {
                     if idx < c.bar.start_folders.len() {
-                        c.bar.start_folders.remove(idx);
+                        let removed = c.bar.start_folders.remove(idx);
+                        let ftok = format!("folder:{}", removed.name);
+                        if let Some(pos) = tokens.iter().position(|t| t.eq_ignore_ascii_case(&ftok)) {
+                            tokens.splice(pos..=pos, removed.apps);
+                        } else {
+                            tokens.extend(removed.apps);
+                        }
+                        c.bar.start_pins = Some(tokens);
                     }
                 });
                 self.st.start_folder = None;
@@ -171,23 +217,20 @@ impl App {
             }
             Act::StartMove(key, delta) => {
                 use smooth_core::layout::move_item;
-                if let Some(id) = key.strip_prefix("pin:") {
-                    let mut v = crate::views::start::pinned(&self.st);
-                    if let Some(a) = v.iter().position(|p| p.eq_ignore_ascii_case(id)) {
-                        let b = (a as isize + delta).clamp(0, v.len().saturating_sub(1) as isize) as usize;
-                        if a != b {
-                            move_item(&mut v, a, b);
-                            self.set(|c| c.bar.start_pins = Some(v));
-                        }
-                    }
+                let top_tok = if let Some(id) = key.strip_prefix("pin:") {
+                    Some(id.to_string())
                 } else if let Some(idx_s) = key.strip_prefix("folder:") {
-                    if let Ok(a) = idx_s.parse::<usize>() {
-                        let len = self.st.cfg.bar.start_folders.len();
-                        if a < len {
-                            let b = (a as isize + delta).clamp(0, len.saturating_sub(1) as isize) as usize;
-                            if a != b {
-                                self.set(|c| move_item(&mut c.bar.start_folders, a, b));
-                            }
+                    idx_s.parse::<usize>().ok().and_then(|idx| self.st.cfg.bar.start_folders.get(idx).map(|f| format!("folder:{}", f.name)))
+                } else {
+                    None
+                };
+                if let Some(tok) = top_tok {
+                    let mut tokens = crate::views::start::entry_tokens(&self.st);
+                    if let Some(a) = tokens.iter().position(|p| p.eq_ignore_ascii_case(&tok)) {
+                        let b = (a as isize + delta).clamp(0, tokens.len().saturating_sub(1) as isize) as usize;
+                        if a != b {
+                            move_item(&mut tokens, a, b);
+                            self.set(|c| c.bar.start_pins = Some(tokens));
                         }
                     }
                 } else if let Some(rest) = key.strip_prefix("fapp:") {
@@ -715,9 +758,15 @@ impl App {
             Field::FolderName => {
                 if let Some(idx) = self.st.renaming_folder.take() {
                     let name = if text.is_empty() { tr("Folder").to_string() } else { text };
+                    let mut tokens = crate::views::start::entry_tokens(&self.st);
                     self.set(|c| {
                         if let Some(f) = c.bar.start_folders.get_mut(idx) {
-                            f.name = name;
+                            let old_tok = format!("folder:{}", f.name);
+                            f.name = name.clone();
+                            if let Some(pos) = tokens.iter().position(|t| t.eq_ignore_ascii_case(&old_tok)) {
+                                tokens[pos] = format!("folder:{name}");
+                                c.bar.start_pins = Some(tokens);
+                            }
                         }
                     });
                 }

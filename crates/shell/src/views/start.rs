@@ -22,10 +22,61 @@ pub fn pinned(st: &State) -> Vec<String> {
         None => st.pins().to_vec(),
     }
 }
-/// Pinned apps that do not already live inside any Start folder.
-fn loose_pins(st: &State) -> Vec<String> {
-    let in_folder: std::collections::HashSet<String> = st.cfg.bar.start_folders.iter().flat_map(|f| f.apps.iter().map(|id| id.to_lowercase())).collect();
-    pinned(st).into_iter().filter(|id| !in_folder.contains(&id.to_lowercase())).collect()
+pub enum PinEntry {
+    Folder(usize),
+    App(String),
+}
+/// Unified Start grid order: honors `"folder:<name>"` tokens inside `start_pins`
+/// so folders and pinned apps can be freely interleaved just like Windows 11,
+/// while keeping legacy configs (without folder tokens) backwards-compatible.
+pub fn entries(st: &State) -> Vec<PinEntry> {
+    let in_folder: std::collections::HashSet<String> = st
+        .cfg
+        .bar
+        .start_folders
+        .iter()
+        .flat_map(|f| f.apps.iter().map(|id| id.to_lowercase()))
+        .collect();
+    let mut placed = vec![false; st.cfg.bar.start_folders.len()];
+    let mut ordered = Vec::new();
+    for id in pinned(st) {
+        if let Some(name) = id.strip_prefix("folder:") {
+            if let Some(idx) = st
+                .cfg
+                .bar
+                .start_folders
+                .iter()
+                .enumerate()
+                .find(|(i, f)| !placed[*i] && f.name.eq_ignore_ascii_case(name))
+                .map(|(i, _)| i)
+            {
+                placed[idx] = true;
+                ordered.push(PinEntry::Folder(idx));
+            }
+        } else if !in_folder.contains(&id.to_lowercase()) {
+            ordered.push(PinEntry::App(id));
+        }
+    }
+    let mut unplaced: Vec<PinEntry> = st
+        .cfg
+        .bar
+        .start_folders
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !placed[*i])
+        .map(|(i, _)| PinEntry::Folder(i))
+        .collect();
+    unplaced.extend(ordered);
+    unplaced
+}
+pub fn entry_tokens(st: &State) -> Vec<String> {
+    entries(st)
+        .into_iter()
+        .filter_map(|e| match e {
+            PinEntry::Folder(i) => st.cfg.bar.start_folders.get(i).map(|f| format!("folder:{}", f.name)),
+            PinEntry::App(id) => Some(id),
+        })
+        .collect()
 }
 fn open_folder(st: &State) -> Option<(usize, &StartFolder)> {
     let idx = st.start_folder?;
@@ -35,7 +86,7 @@ fn grid_count(st: &State) -> usize {
     if let Some((_, f)) = open_folder(st) {
         f.apps.len()
     } else {
-        st.cfg.bar.start_folders.len() + loose_pins(st).len()
+        entries(st).len()
     }
 }
 /// The apps listed below the pins.
@@ -168,11 +219,6 @@ fn folder_tile(ui: &mut Ui, r: Rect, idx: usize, folder: &StartFolder) {
     ui.center(&folder.name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 600, ui.c.text);
 }
 
-enum PinEntry<'a> {
-    Folder(usize, &'a StartFolder),
-    App(String),
-}
-
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
@@ -202,15 +248,18 @@ pub fn body(ui: &mut Ui) {
     let btn_w = (ui.p.measure(tr("New folder"), 13.0, 600) + 38.0).min(160.0);
     ui.button(head.cut_right(btn_w).inset(0.0, 1.0), Some(g::ADD), tr("New folder"), Kind::Normal, Act::FolderCreateEmpty);
     ui.text(tr("Pinned"), head, 13.0, 600, c.dim);
-    let mut entries: Vec<PinEntry<'_>> = st.cfg.bar.start_folders.iter().enumerate().map(|(i, f)| PinEntry::Folder(i, f)).collect();
-    entries.extend(loose_pins(st).into_iter().map(PinEntry::App));
-    if entries.is_empty() {
+    let items = entries(st);
+    if items.is_empty() {
         ui.text(tr("Right-click an app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);
     }
-    for row in entries.chunks(COLS) {
+    for row in items.chunks(COLS) {
         for (entry, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
             match entry {
-                PinEntry::Folder(idx, f) => folder_tile(ui, r, *idx, f),
+                PinEntry::Folder(idx) => {
+                    if let Some(f) = st.cfg.bar.start_folders.get(*idx) {
+                        folder_tile(ui, r, *idx, f);
+                    }
+                }
                 PinEntry::App(id) => tile(ui, r, id, None, true),
             }
         }
