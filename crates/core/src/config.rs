@@ -192,6 +192,10 @@ pub struct Bar {
     pub icons: BTreeMap<String, String>,
     pub start_pins: Option<Vec<String>>,
     pub start_folders: Vec<StartFolder>,
+    /// Keep Start menu pins, order and folders synced with Windows 11's start2.bin.
+    pub sync_windows_start: bool,
+    /// SHA-256 of the last synced Windows start2.bin file.
+    pub win_start_hash: String,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
 }
@@ -431,6 +435,8 @@ impl Default for Bar {
             icons: BTreeMap::new(),
             start_pins: None,
             start_folders: vec![],
+            sync_windows_start: true,
+            win_start_hash: String::new(),
             tray_pins: vec![],
         }
     }

@@ -45,6 +45,8 @@ pub enum Msg {
     Apps(Vec<os::apps::App>),
     /// Installed apps changed on this computer.
     AppsChanged,
+    /// Windows 11 Start menu layout (`start2.bin`) changed.
+    WinStartChanged,
     /// What is pinned to the Windows taskbar.
     Pins(Vec<smooth_core::tasks::Shortcut>),
     Name(String, String),

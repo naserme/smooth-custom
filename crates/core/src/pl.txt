@@ -535,3 +535,5 @@ Added to Start = Dodano do Start
 Already in Start = Już jest w Start
 Drop here to remove from folder = Upuść tutaj, aby usunąć z folderu
 Move to {} = Przenieś do {}
+Sync with Windows Start = Synchronizuj z menu Start Windows
+Copy icons, order and folders from Windows Start automatically = Automatycznie kopiuj ikony, kolejność i foldery z menu Start Windows

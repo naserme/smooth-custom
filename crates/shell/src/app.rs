@@ -320,6 +320,7 @@ impl App {
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
+        os::winstart::watch(a.link.post(|()| Msg::WinStartChanged));
         a.refresh_apps();
         a.wallpaper();
         a.power();
@@ -948,6 +949,11 @@ impl App {
             }
             Msg::AppsChanged => {
                 self.apps_changed(1200);
+            }
+            Msg::WinStartChanged => {
+                if self.st.cfg.bar.sync_windows_start && !self.run.hands_off {
+                    self.sync_windows_start(false);
+                }
             }
             Msg::Uninstalled(_, name, Err(e)) => self.say(&format!("{}: {name}", tr("That did not work")), &e),
             Msg::Uninstalled(id, name, Ok(())) => {
@@ -1852,6 +1858,9 @@ impl App {
         if !self.run.trial && !self.run.hands_off {
             crate::install::register_context_menu();
         }
+        if self.st.cfg.bar.sync_windows_start && !self.run.hands_off {
+            self.sync_windows_start(false);
+        }
         let kept = file("timer.json");
         if kept.exists() {
             let t: KeptTimer = store::load(&kept);
@@ -1942,6 +1951,19 @@ impl App {
     }
 
     // Settings and files.
+
+    fn sync_windows_start(&mut self, force: bool) {
+        let Some(layout) = os::winstart::load() else { return };
+        if !force && !self.st.cfg.bar.win_start_hash.is_empty() && self.st.cfg.bar.win_start_hash == layout.hash {
+            return;
+        }
+        self.set(|c| {
+            c.bar.start_pins = Some(layout.pins);
+            c.bar.start_folders = layout.folders;
+            c.bar.win_start_hash = layout.hash;
+        });
+        self.dirty |= topic::VIEW | topic::ICONS;
+    }
 
     pub fn pin_shortcut_to_start(&mut self, id: String, target_folder: Option<usize>) {
         let name = self.st.app_name(&id);
@@ -2059,6 +2081,9 @@ impl App {
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
             self.after(Tick::Restyle, 0);
+        }
+        if now.bar.sync_windows_start && !was.bar.sync_windows_start {
+            self.sync_windows_start(true);
         }
         self.dirty = topic::ALL;
     }
