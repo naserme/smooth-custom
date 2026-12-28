@@ -735,6 +735,7 @@ impl App {
                 self.save();
             }
             Ev::Call(Call::Quit) => self.quit(),
+            Ev::Call(Call::PinStart) => self.drain_pin_queue(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
@@ -1537,6 +1538,7 @@ impl App {
                 self.st.renaming_folder = None;
                 self.st.dragging_start = None;
                 self.st.drop_folder = None;
+                self.st.drop_out = false;
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
                 if self.st.cfg.search.recent {
@@ -1603,6 +1605,7 @@ impl App {
         self.switch_cursor = None;
         self.st.dragging_start = None;
         self.st.drop_folder = None;
+        self.st.drop_out = false;
         self.dirty |= topic::VIEW;
         self.later(Tick::Trim, 5000);
         let mine = wins::foreground();
@@ -1846,6 +1849,9 @@ impl App {
 
     /// The first moments of this copy. If it is an update, or one that had to be taken back, that is worth a word.
     fn arrived(&mut self) {
+        if !self.run.trial && !self.run.hands_off {
+            crate::install::register_context_menu();
+        }
         let kept = file("timer.json");
         if kept.exists() {
             let t: KeptTimer = store::load(&kept);
@@ -1936,6 +1942,52 @@ impl App {
     }
 
     // Settings and files.
+
+    pub fn pin_shortcut_to_start(&mut self, id: String, target_folder: Option<usize>) {
+        let name = self.st.app_name(&id);
+        let mut tokens = crate::views::start::entry_tokens(&self.st);
+        let in_tokens = tokens.iter().any(|p| p.eq_ignore_ascii_case(&id));
+        let in_folders = self.st.cfg.bar.start_folders.iter().any(|f| f.apps.iter().any(|a| a.eq_ignore_ascii_case(&id)));
+        if let Some(idx) = target_folder {
+            if idx < self.st.cfg.bar.start_folders.len() {
+                self.set(|c| {
+                    tokens.retain(|t| !t.eq_ignore_ascii_case(&id));
+                    for f in &mut c.bar.start_folders {
+                        f.apps.retain(|a| !a.eq_ignore_ascii_case(&id));
+                    }
+                    if let Some(f) = c.bar.start_folders.get_mut(idx) {
+                        f.apps.push(id.clone());
+                    }
+                    c.bar.start_pins = Some(tokens);
+                });
+                self.say(tr("Added to Start"), &name);
+                self.dirty |= topic::VIEW | topic::ICONS;
+                return;
+            }
+        }
+        if in_tokens || in_folders {
+            self.say(tr("Already in Start"), &name);
+            return;
+        }
+        self.set(|c| {
+            tokens.push(id.clone());
+            c.bar.start_pins = Some(tokens);
+        });
+        self.say(tr("Added to Start"), &name);
+        self.dirty |= topic::VIEW | topic::ICONS;
+    }
+
+    fn drain_pin_queue(&mut self) {
+        let q = file("pin_queue.txt");
+        let Ok(text) = std::fs::read_to_string(&q) else { return };
+        let _ = std::fs::remove_file(&q);
+        for line in text.lines() {
+            let id = line.trim();
+            if !id.is_empty() {
+                self.pin_shortcut_to_start(id.to_string(), None);
+            }
+        }
+    }
 
     /// Change the settings and do whatever follows from the change.
     pub fn set(&mut self, f: impl FnOnce(&mut Config)) {

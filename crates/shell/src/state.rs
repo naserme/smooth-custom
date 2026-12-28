@@ -438,6 +438,7 @@ pub struct State {
     pub renaming_folder: Option<usize>,
     pub dragging_start: Option<String>,
     pub drop_folder: Option<usize>,
+    pub drop_out: bool,
     pub jump_list: Vec<os::jumplist::JumpSection>,
 }
 
@@ -523,6 +524,7 @@ impl State {
             renaming_folder: None,
             dragging_start: None,
             drop_folder: None,
+            drop_out: false,
             jump_list: vec![],
         }
     }

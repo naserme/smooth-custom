@@ -511,6 +511,7 @@ impl App {
             Grab::StartTile(..) => {
                 self.st.dragging_start = None;
                 self.st.drop_folder = None;
+                self.st.drop_out = false;
                 self.dirty |= topic::VIEW;
             }
             Grab::Island(..) => {
@@ -610,14 +611,14 @@ impl App {
         });
         let Some(over_key) = over_key else {
             self.grab = Grab::StartTile(drag_key, win, None);
-            if self.st.drop_folder.take().is_some() {
+            if self.st.drop_folder.take().is_some() || std::mem::take(&mut self.st.drop_out) {
                 self.dirty |= topic::VIEW;
             }
             return;
         };
         if over_key == drag_key {
             self.grab = Grab::StartTile(drag_key, win, None);
-            if self.st.drop_folder.take().is_some() {
+            if self.st.drop_folder.take().is_some() || std::mem::take(&mut self.st.drop_out) {
                 self.dirty |= topic::VIEW;
             }
             return;
@@ -674,6 +675,17 @@ impl App {
                 }
             }
         } else if let Some(rest_a) = drag_key.strip_prefix("fapp:") {
+            if over_key == "folder-out" {
+                self.grab = Grab::StartTile(drag_key, win, None);
+                if !self.st.drop_out {
+                    self.st.drop_out = true;
+                    self.dirty |= topic::VIEW;
+                }
+                return;
+            }
+            if std::mem::take(&mut self.st.drop_out) {
+                self.dirty |= topic::VIEW;
+            }
             if last_over.as_deref() == Some(over_key.as_str()) {
                 return;
             }
@@ -697,7 +709,16 @@ impl App {
     }
     fn drop_start_tile(&mut self, drag_key: &str) {
         let drop_target = self.st.drop_folder.take();
+        let drop_out = std::mem::take(&mut self.st.drop_out);
         self.st.dragging_start = None;
+        if drop_out {
+            if let Some((idx_s, app_id)) = drag_key.strip_prefix("fapp:").and_then(|r| r.split_once(':')) {
+                if let Ok(idx) = idx_s.parse::<usize>() {
+                    self.remove_app_from_folder(idx, app_id);
+                    return;
+                }
+            }
+        }
         if let (Some(app_id), Some(to_idx)) = (drag_key.strip_prefix("pin:"), drop_target) {
             let app_id = app_id.to_string();
             let mut tokens = crate::views::start::entry_tokens(&self.st);
@@ -1283,6 +1304,15 @@ impl App {
     }
     pub fn dropped(&mut self, _h: isize, files: Vec<String>, text: Option<String>) {
         use smooth_core::stash::StashKind;
+        if self.panel() == Some(&What::Start) && !files.is_empty() && files.iter().all(|f| crate::install::is_start_shortcut_file(f)) {
+            let folder = self.st.start_folder;
+            for f in files {
+                if let Some(id) = crate::install::stage_start_shortcut(&f) {
+                    self.pin_shortcut_to_start(id, folder);
+                }
+            }
+            return;
+        }
         if !files.is_empty() {
             self.keep(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {

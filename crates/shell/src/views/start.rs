@@ -223,16 +223,30 @@ pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
     if let Some((idx, folder)) = open_folder(st) {
+        let dragging_fapp = st.dragging_start.as_deref().is_some_and(|k| k.starts_with("fapp:"));
         let mut h = a.cut_top(FOLDER_HEAD).inset(2.0, 3.0);
-        ui.icon_button(h.cut_left(34.0).center(32.0, 32.0), g::BACK, tr("Back"), Act::OpenStartFolder(None));
-        h.cut_left(8.0);
-        if st.renaming_folder == Some(idx) {
-            ui.button(h.cut_right(68.0), None, tr("Save"), Kind::Primary, Act::Submit(Field::FolderName));
-            h.cut_right(8.0);
-            ui.field(h, Field::FolderName, tr("Folder name"), Some(g::EDIT), 13.5);
+        if dragging_fapp && st.renaming_folder != Some(idx) {
+            if st.drop_out {
+                ui.p.fill(h, 12.0, c.accent.alpha(0.28));
+            } else {
+                ui.p.fill(h, 12.0, c.card);
+            }
+            let s = ui.spot(h, tr("Drop here to remove from folder"), 12.0, Act::OpenStartFolder(None));
+            s.drag = Some("folder-out".into());
+            ui.p.icon(g::BACK, h.cut_left(34.0), 15.0, if st.drop_out { c.accent } else { c.dim });
+            h.cut_left(4.0);
+            ui.text(tr("Drop here to remove from folder"), h, 13.0, 600, if st.drop_out { c.accent } else { c.dim });
         } else {
-            ui.icon_button(h.cut_right(34.0).center(32.0, 32.0), g::EDIT, tr("Rename"), Act::FolderStartRename(idx));
-            ui.text(&folder.name, h, 15.0, 600, c.text);
+            ui.icon_button(h.cut_left(34.0).center(32.0, 32.0), g::BACK, tr("Back"), Act::OpenStartFolder(None));
+            h.cut_left(8.0);
+            if st.renaming_folder == Some(idx) {
+                ui.button(h.cut_right(68.0), None, tr("Save"), Kind::Primary, Act::Submit(Field::FolderName));
+                h.cut_right(8.0);
+                ui.field(h, Field::FolderName, tr("Folder name"), Some(g::EDIT), 13.5);
+            } else {
+                ui.icon_button(h.cut_right(34.0).center(32.0, 32.0), g::EDIT, tr("Rename"), Act::FolderStartRename(idx));
+                ui.text(&folder.name, h, 15.0, 600, c.text);
+            }
         }
         if folder.apps.is_empty() {
             ui.text(tr("This folder is empty"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);

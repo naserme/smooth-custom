@@ -150,6 +150,10 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.push(i(g::RIGHT, tr("Move right"), Act::StartMove(format!("fapp:{idx}:{id}"), 1)));
             v.push(None);
             v.push(i(g::CLOSE, tr("Remove from folder"), Act::FolderRemoveApp(*idx, id.clone())));
+            for (other_idx, f) in st.cfg.bar.start_folders.iter().enumerate().filter(|(i, _)| *i != *idx).take(10) {
+                let label = tr("Move to {}").replace("{}", &f.name);
+                v.push(i(g::FOLDER, &label, Act::FolderAddApp(other_idx, id.clone())));
+            }
             if !gone.is_empty() {
                 v.push(None);
                 v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));

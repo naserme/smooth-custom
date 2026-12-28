@@ -531,3 +531,7 @@ Move left = Przesuń w lewo
 Move right = Przesuń w prawo
 Tasks = Zadania
 Frequent = Częste
+Added to Start = Dodano do Start
+Already in Start = Już jest w Start
+Drop here to remove from folder = Upuść tutaj, aby usunąć z folderu
+Move to {} = Przenieś do {}

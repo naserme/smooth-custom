@@ -30,6 +30,9 @@ use windows::Win32::UI::HiDpi::*;
 const HELP: &str = "smooth [option]
   (nothing)     start, or open the settings of the running copy
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
+  --pin-start   add a shortcut or executable to Smooth's Start menu
+  --register-menu    register 'Add to Smooth Start' in Explorer right-click menu
+  --unregister-menu  remove 'Add to Smooth Start' from Explorer right-click menu
   --quit        end the running copy
   --restore     bring the Windows taskbar back
   --install     copy to your programs, with a shortcut
@@ -76,6 +79,9 @@ fn main() {
         }
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),
+        "--pin-start" => install::pin_start_cli(arg(1)),
+        "--register-menu" => install::register_context_menu(),
+        "--unregister-menu" => install::unregister_context_menu(),
         "--claude-statusline" => install::claude_line(),
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
         "--help" | "-h" | "/?" => println!("{HELP}"),

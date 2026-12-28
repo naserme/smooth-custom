@@ -127,6 +127,7 @@ pub fn uninstall() -> Done {
     let _ = claude_undo();
     set_autostart(false)?;
     let _ = std::fs::remove_file(shortcut());
+    unregister_context_menu();
     if exe() == to {
         crate::update::clean();
     }
@@ -275,4 +276,116 @@ pub fn claude_line() {
         out += &format!(" · {} {:.0}%{left}", if w.length < 86400 { "5h" } else { "7d" }, ai.shown(w.used / 100.0) * 100.0);
     }
     println!("{out}");
+}
+
+const CONTEXT_CLASSES: [&str; 5] = ["lnkfile", "exefile", "InternetShortcut", "batfile", "cmdfile"];
+const CONTEXT_VERB: &str = "SmoothPinStart";
+
+pub fn register_context_menu() {
+    let exe_str = exe().to_string_lossy().into_owned();
+    if exe_str.is_empty() {
+        return;
+    }
+    let icon = format!("\"{exe_str}\",0");
+    let cmd = format!("\"{exe_str}\" --pin-start \"%1\"");
+    for cls in CONTEXT_CLASSES {
+        let base = format!(r"Software\Classes\{cls}\shell\{CONTEXT_VERB}");
+        let _ = util::reg_set_text(HKEY_CURRENT_USER, &base, "", "Add to Smooth Start");
+        let _ = util::reg_set_text(HKEY_CURRENT_USER, &base, "Icon", &icon);
+        let _ = util::reg_set_text(HKEY_CURRENT_USER, &format!(r"{base}\command"), "", &cmd);
+    }
+}
+
+pub fn unregister_context_menu() {
+    for cls in CONTEXT_CLASSES {
+        util::reg_delete_tree(HKEY_CURRENT_USER, &format!(r"Software\Classes\{cls}\shell\{CONTEXT_VERB}"));
+    }
+}
+
+fn normalize_path(raw: &str) -> String {
+    let s = raw.trim().trim_matches('"').trim();
+    s.strip_prefix(r"\\?\").unwrap_or(s).to_string()
+}
+
+pub fn is_start_shortcut_file(raw: &str) -> bool {
+    let p = normalize_path(raw);
+    Path::new(&p)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "lnk" | "exe" | "url" | "bat" | "cmd"))
+}
+
+pub fn stage_start_shortcut(raw: &str) -> Option<String> {
+    let cleaned = normalize_path(raw);
+    let src = Path::new(&cleaned);
+    if !src.is_file() {
+        return None;
+    }
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !matches!(ext.as_str(), "lnk" | "url") {
+        return Some(cleaned);
+    }
+    let shortcuts_dir = util::data_dir().join("shortcuts");
+    let low = cleaned.to_ascii_lowercase();
+    let keep_roots = [
+        shortcuts_dir.to_string_lossy().to_ascii_lowercase(),
+        folder("APPDATA", r"Microsoft\Windows\Start Menu").to_string_lossy().to_ascii_lowercase(),
+        folder("ProgramData", r"Microsoft\Windows\Start Menu").to_string_lossy().to_ascii_lowercase(),
+    ];
+    if keep_roots.iter().any(|r| !r.is_empty() && low.starts_with(r)) {
+        return Some(cleaned);
+    }
+    std::fs::create_dir_all(&shortcuts_dir).ok()?;
+    let src_bytes = std::fs::read(src).ok()?;
+    let file_name = src.file_name()?.to_string_lossy().into_owned();
+    let stem = src.file_stem()?.to_string_lossy().into_owned();
+    let mut dst = shortcuts_dir.join(&file_name);
+    let mut n = 2usize;
+    while dst.exists() {
+        if std::fs::read(&dst).is_ok_and(|b| b == src_bytes) {
+            return Some(dst.to_string_lossy().into_owned());
+        }
+        dst = shortcuts_dir.join(format!("{stem} ({n}).{ext}"));
+        n += 1;
+    }
+    std::fs::write(&dst, src_bytes).ok()?;
+    Some(dst.to_string_lossy().into_owned())
+}
+
+pub fn pin_start_cli(raw_path: &str) {
+    let Some(id) = stage_start_shortcut(raw_path) else { return };
+    let queue = util::data_dir().join("pin_queue.txt");
+    if let Some(dir) = queue.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&queue) {
+        let _ = writeln!(f, "{id}");
+    }
+    if call(Call::PinStart).is_none() {
+        let cfg_path = util::data_dir().join("config.toml");
+        let mut cfg = smooth_core::config::Config::load(&cfg_path);
+        let in_pins = cfg.bar.start_pins.as_deref().unwrap_or(&[]).iter().any(|p| p.eq_ignore_ascii_case(&id));
+        let in_folders = cfg.bar.start_folders.iter().any(|f| f.apps.iter().any(|a| a.eq_ignore_ascii_case(&id)));
+        if !in_pins && !in_folders {
+            match &mut cfg.bar.start_pins {
+                Some(v) => v.push(id),
+                None => cfg.bar.start_pins = Some(vec![id]),
+            }
+            let _ = cfg.save(&cfg_path);
+        }
+        let _ = std::fs::remove_file(&queue);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn context_classes_and_path_helpers() {
+        assert_eq!(CONTEXT_CLASSES.len(), 5);
+        assert_eq!(normalize_path(r#" "\\?\C:\Apps\demo.lnk" "#), r"C:\Apps\demo.lnk");
+        assert!(is_start_shortcut_file(r"C:\Users\me\Desktop\App.LNK"));
+        assert!(!is_start_shortcut_file(r"C:\Users\me\Desktop\notes.txt"));
+    }
 }

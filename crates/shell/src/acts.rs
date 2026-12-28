@@ -161,39 +161,7 @@ impl App {
                 });
                 self.dirty |= topic::VIEW;
             }
-            Act::FolderRemoveApp(idx, id) => {
-                let mut tokens = crate::views::start::entry_tokens(&self.st);
-                let mut empty = false;
-                self.set(|c| {
-                    let fname = c.bar.start_folders.get(idx).map(|f| f.name.clone()).unwrap_or_default();
-                    if let Some(f) = c.bar.start_folders.get_mut(idx) {
-                        f.apps.retain(|a| !a.eq_ignore_ascii_case(&id));
-                        empty = f.apps.is_empty();
-                    }
-                    let ftok = format!("folder:{fname}");
-                    if empty {
-                        c.bar.start_folders.remove(idx);
-                        if let Some(pos) = tokens.iter().position(|t| t.eq_ignore_ascii_case(&ftok)) {
-                            tokens[pos] = id.clone();
-                        } else {
-                            tokens.push(id.clone());
-                        }
-                    } else if !tokens.iter().any(|t| t.eq_ignore_ascii_case(&id)) {
-                        if let Some(pos) = tokens.iter().position(|t| t.eq_ignore_ascii_case(&ftok)) {
-                            tokens.insert(pos + 1, id.clone());
-                        } else {
-                            tokens.push(id.clone());
-                        }
-                    }
-                    c.bar.start_pins = Some(tokens);
-                });
-                if empty && self.st.start_folder == Some(idx) {
-                    self.st.start_folder = None;
-                    self.st.renaming_folder = None;
-                    self.set_field(Some(Field::Search));
-                }
-                self.dirty |= topic::VIEW | topic::EDIT;
-            }
+            Act::FolderRemoveApp(idx, id) => self.remove_app_from_folder(idx, &id),
             Act::FolderStartRename(idx) => {
                 if let Some(f) = self.st.cfg.bar.start_folders.get(idx) {
                     self.st.start_folder = Some(idx);
@@ -580,6 +548,41 @@ impl App {
                 }
             }),
         }
+    }
+
+    pub fn remove_app_from_folder(&mut self, idx: usize, id: &str) {
+        let mut tokens = crate::views::start::entry_tokens(&self.st);
+        let mut empty = false;
+        let id = id.to_string();
+        self.set(|c| {
+            let fname = c.bar.start_folders.get(idx).map(|f| f.name.clone()).unwrap_or_default();
+            if let Some(f) = c.bar.start_folders.get_mut(idx) {
+                f.apps.retain(|a| !a.eq_ignore_ascii_case(&id));
+                empty = f.apps.is_empty();
+            }
+            let ftok = format!("folder:{fname}");
+            if empty {
+                c.bar.start_folders.remove(idx);
+                if let Some(pos) = tokens.iter().position(|t| t.eq_ignore_ascii_case(&ftok)) {
+                    tokens[pos] = id.clone();
+                } else {
+                    tokens.push(id.clone());
+                }
+            } else if !tokens.iter().any(|t| t.eq_ignore_ascii_case(&id)) {
+                if let Some(pos) = tokens.iter().position(|t| t.eq_ignore_ascii_case(&ftok)) {
+                    tokens.insert(pos + 1, id.clone());
+                } else {
+                    tokens.push(id.clone());
+                }
+            }
+            c.bar.start_pins = Some(tokens);
+        });
+        if empty && self.st.start_folder == Some(idx) {
+            self.st.start_folder = None;
+            self.st.renaming_folder = None;
+            self.set_field(Some(Field::Search));
+        }
+        self.dirty |= topic::VIEW | topic::EDIT;
     }
 
     fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
