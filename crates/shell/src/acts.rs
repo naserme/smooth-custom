@@ -75,7 +75,8 @@ impl App {
                 }
             }
             Act::SetInputLang(hkl) => {
-                let target = if self.before != 0 && !self.screens.iter().any(|s| s.input == self.before) { self.before } else { self.st.active };
+                let before = self.before();
+                let target = if before != 0 && !self.screens.iter().any(|s| s.input == before) { before } else { self.st.active };
                 let own = self.screens.iter().any(|s| s.input == wins::foreground());
                 if own && target != 0 {
                     wins::activate(target);
