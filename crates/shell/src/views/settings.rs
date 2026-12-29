@@ -296,7 +296,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
             l.toggle(
                 tr("Sync with Windows Start"),
-                tr("Copy icons, order and folders from Windows Start automatically"),
+                tr("Two-way sync of icons, order and folders with Windows Start"),
                 cfg.bar.sync_windows_start,
                 |c| c.bar.sync_windows_start ^= true,
             );

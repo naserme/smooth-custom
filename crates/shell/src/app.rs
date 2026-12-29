@@ -83,6 +83,8 @@ pub enum Tick {
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
     TrayMenu,
+    /// Push Start menu changes back to Windows `start2.bin`.
+    WinStartPush,
 }
 
 struct TrayMenu {
@@ -219,6 +221,7 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    syncing_from_win: bool,
     quit: bool,
 }
 
@@ -309,6 +312,7 @@ impl App {
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
+            syncing_from_win: false,
             quit: false,
         };
         a.tidy();
@@ -662,6 +666,15 @@ impl App {
             }
             Tick::TrayClick => self.tray_click = None,
             Tick::TrayMenu => self.tray_foreground(true),
+            Tick::WinStartPush => {
+                if self.st.cfg.bar.sync_windows_start && !self.run.hands_off {
+                    let tokens = crate::views::start::entry_tokens(&self.st);
+                    let folders = self.st.cfg.bar.start_folders.clone();
+                    util::thread("winstart-push", move || {
+                        let _ = os::winstart::save(&tokens, &folders);
+                    });
+                }
+            }
         }
     }
 
@@ -1954,15 +1967,38 @@ impl App {
 
     fn sync_windows_start(&mut self, force: bool) {
         let Some(layout) = os::winstart::load() else { return };
-        if !force && !self.st.cfg.bar.win_start_hash.is_empty() && self.st.cfg.bar.win_start_hash == layout.hash {
+        let cur_sig = self.st.cfg.bar.win_start_hash.as_str();
+        if !force && cur_sig == layout.sig {
             return;
         }
+        // Migrate legacy raw-file SHA-256 hashes cleanly without overwriting Smooth's current layout if it already matches Windows.
+        if !force && !cur_sig.is_empty() && !cur_sig.starts_with("v2:") && self.st.cfg.bar.start_pins.is_some() {
+            let tokens = crate::views::start::entry_tokens(&self.st);
+            let local_sig = smooth_core::winstart::layout_signature(&tokens, &self.st.cfg.bar.start_folders);
+            if local_sig == layout.sig {
+                self.syncing_from_win = true;
+                self.set(|c| c.bar.win_start_hash = layout.sig);
+                self.syncing_from_win = false;
+                return;
+            }
+        }
+        self.syncing_from_win = true;
         self.set(|c| {
             c.bar.start_pins = Some(layout.pins);
             c.bar.start_folders = layout.folders;
-            c.bar.win_start_hash = layout.hash;
+            c.bar.win_start_hash = layout.sig;
         });
+        self.syncing_from_win = false;
         self.dirty |= topic::VIEW | topic::ICONS;
+    }
+
+    fn flush_winstart_push(&mut self) {
+        if self.waiting(Tick::WinStartPush) && self.st.cfg.bar.sync_windows_start && !self.run.hands_off {
+            self.cancel(Tick::WinStartPush);
+            let tokens = crate::views::start::entry_tokens(&self.st);
+            let folders = self.st.cfg.bar.start_folders.clone();
+            let _ = os::winstart::save(&tokens, &folders);
+        }
     }
 
     pub fn pin_shortcut_to_start(&mut self, id: String, target_folder: Option<usize>) {
@@ -2079,6 +2115,11 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins || was.bar.start_folders != now.bar.start_folders {
             crate::search::pins_changed(&mut self.st);
         }
+        if (was.bar.start_pins != now.bar.start_pins || was.bar.start_folders != now.bar.start_folders) && !self.syncing_from_win && now.bar.sync_windows_start && !self.run.hands_off {
+            let tokens = crate::views::start::entry_tokens(&self.st);
+            self.st.cfg.bar.win_start_hash = smooth_core::winstart::layout_signature(&tokens, &self.st.cfg.bar.start_folders);
+            self.after(Tick::WinStartPush, 1500);
+        }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
             self.after(Tick::Restyle, 0);
         }
@@ -2119,6 +2160,7 @@ impl App {
     }
     fn leave(&mut self) {
         self.screen_time();
+        self.flush_winstart_push();
         self.save();
         audio::stop_listening();
         keys::stop();
