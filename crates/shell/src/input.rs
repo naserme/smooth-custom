@@ -1164,6 +1164,10 @@ impl App {
                 self.st.sound.muted ^= true;
                 self.volume_shown();
             }
+            Key::InputLang => {
+                self.refresh_input_lang();
+                self.later(Tick::InputLang, 80);
+            }
             Key::Switch(back) => {
                 if self.st.switch.is_empty() {
                     self.windows();

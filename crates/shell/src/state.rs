@@ -72,6 +72,8 @@ pub enum Menu {
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
+    /// Installed Windows keyboard input layouts.
+    InputLang,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,6 +155,8 @@ pub enum Act {
     Windows(String),
     Launch(String),
     JumpLaunch(os::jumplist::JumpItem),
+    NextInputLang,
+    SetInputLang(isize),
     Admin(String),
     NewWindow(String),
     Pin(String),
@@ -440,6 +444,8 @@ pub struct State {
     pub drop_folder: Option<usize>,
     pub drop_out: bool,
     pub jump_list: Vec<os::jumplist::JumpSection>,
+    pub input_lang: os::input_lang::Layout,
+    pub input_langs: Vec<os::input_lang::Layout>,
 }
 
 impl State {
@@ -526,6 +532,8 @@ impl State {
             drop_folder: None,
             drop_out: false,
             jump_list: vec![],
+            input_lang: os::input_lang::current(0),
+            input_langs: os::input_lang::installed(),
         }
     }
     pub fn today(&self) -> Date {

@@ -538,3 +538,4 @@ Move to {} = Przenieś do {}
 Sync with Windows Start = Synchronizuj z menu Start Windows
 Copy icons, order and folders from Windows Start automatically = Automatycznie kopiuj ikony, kolejność i foldery z menu Start Windows
 Two-way sync of icons, order and folders with Windows Start = Dwukierunkowa synchronizacja ikon, kolejności i folderów z menu Start Windows
+Keyboard layout = Układ klawiatury

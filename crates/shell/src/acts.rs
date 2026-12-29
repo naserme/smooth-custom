@@ -65,6 +65,24 @@ impl App {
                     smooth_platform::jumplist::launch(&item);
                 });
             }
+            Act::NextInputLang => {
+                self.st.input_langs = smooth_platform::input_lang::installed();
+                if let Some(next) = smooth_platform::input_lang::next_hkl(self.st.input_lang.hkl, &self.st.input_langs) {
+                    let own = self.screens.iter().any(|s| s.input == wins::foreground());
+                    let target = if own && self.st.field.is_none() { self.st.active } else { 0 };
+                    smooth_platform::input_lang::switch_to(target, next);
+                    self.later(Tick::InputLang, 45);
+                }
+            }
+            Act::SetInputLang(hkl) => {
+                let target = if self.before != 0 && !self.screens.iter().any(|s| s.input == self.before) { self.before } else { self.st.active };
+                let own = self.screens.iter().any(|s| s.input == wins::foreground());
+                if own && target != 0 {
+                    wins::activate(target);
+                }
+                smooth_platform::input_lang::switch_to(target, hkl);
+                self.later(Tick::InputLang, 45);
+            }
             Act::Admin(id) => self.launch(id, true),
             Act::NewWindow(id) => self.launch(id, false),
             Act::Pin(id) => {

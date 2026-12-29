@@ -85,6 +85,8 @@ pub enum Tick {
     TrayMenu,
     /// Push Start menu changes back to Windows `start2.bin`.
     WinStartPush,
+    /// Refresh active keyboard input language.
+    InputLang,
 }
 
 struct TrayMenu {
@@ -329,7 +331,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look, Tick::InputLang] {
             a.at(t, now);
         }
         a.arrived();
@@ -571,6 +573,12 @@ impl App {
                 self.look_around();
                 self.after(Tick::Look, 2000);
             }
+            Tick::InputLang => {
+                self.refresh_input_lang();
+                if self.visible && !self.game {
+                    self.after(Tick::InputLang, 500);
+                }
+            }
             Tick::Cover => taskbar::cover(),
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
@@ -716,6 +724,12 @@ impl App {
                     self.restyle();
                     self.wallpaper();
                 }
+                let langs = os::input_lang::installed();
+                if langs != self.st.input_langs {
+                    self.st.input_langs = langs;
+                    self.dirty |= topic::INPUT_LANG;
+                }
+                self.refresh_input_lang();
                 self.after(Tick::Display, 400);
             }
             Ev::Display => self.after(Tick::Display, 400),
@@ -731,6 +745,9 @@ impl App {
                 self.screen_time();
                 self.visible = on;
                 self.dirty |= topic::CLOCK;
+                if on {
+                    self.after(Tick::InputLang, 0);
+                }
             }
             Ev::Power => self.power(),
             Ev::Explorer => {
@@ -851,6 +868,17 @@ impl App {
             self.dirty |= topic::APPS;
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
+        self.refresh_input_lang();
+    }
+    /// Refresh the active keyboard input language indicator from the focused window.
+    pub fn refresh_input_lang(&mut self) {
+        let own = self.screens.iter().any(|s| s.input == wins::foreground());
+        let fallback = if own && self.st.field.is_none() { self.st.active } else { 0 };
+        let cur = os::input_lang::current(fallback);
+        if cur != self.st.input_lang && !cur.short.is_empty() {
+            self.st.input_lang = cur;
+            self.dirty |= topic::INPUT_LANG;
+        }
     }
 
     pub fn message(&mut self, m: Msg) {
@@ -908,7 +936,10 @@ impl App {
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
-            Msg::Windows(wins::Change::Foreground) => self.tray_foreground(false),
+            Msg::Windows(wins::Change::Foreground) => {
+                self.tray_foreground(false);
+                self.refresh_input_lang();
+            }
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {

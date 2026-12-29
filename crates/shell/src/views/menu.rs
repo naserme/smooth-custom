@@ -200,6 +200,11 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             }
             rows
         }
+        Menu::InputLang => st
+            .input_langs
+            .iter()
+            .map(|l| i(if l.hkl == st.input_lang.hkl { g::CHECK } else { g::GLOBE }, &l.name, Act::SetInputLang(l.hkl)))
+            .collect(),
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
             let mut v = vec![

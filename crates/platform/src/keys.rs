@@ -29,6 +29,8 @@ pub enum Key {
     VolumeUp,
     VolumeDown,
     Mute,
+    /// Windows keyboard input language chord observed passively.
+    InputLang,
 }
 
 pub static WIN: AtomicBool = AtomicBool::new(false);
@@ -252,6 +254,16 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     let v = VIRTUAL_KEY(k.vkCode as u16);
                     if v == VK_SNAPSHOT || down && v == VK_S && held(VK_SHIFT) && (held(VK_LWIN) || held(VK_RWIN)) {
                         SNIP.store(GetTickCount64(), Relaxed);
+                    }
+                    let shift_held = held(VK_SHIFT);
+                    let alt_held = held(VK_MENU);
+                    let ctrl_held = held(VK_CONTROL);
+                    let win_held = held(VK_LWIN) || held(VK_RWIN);
+                    let lang_chord = matches!(v, VK_LSHIFT | VK_RSHIFT | VK_SHIFT) && (alt_held || ctrl_held) || matches!(v, VK_LMENU | VK_RMENU | VK_MENU | VK_LCONTROL | VK_RCONTROL | VK_CONTROL) && shift_held || v == VK_SPACE && win_held;
+                    if lang_chord {
+                        if let Some(p) = post.as_ref() {
+                            p(Key::InputLang);
+                        }
                     }
                     m.agree(k.vkCode as u16, Held { win: held(VK_LWIN) || held(VK_RWIN), alt: held(VK_MENU), shift: held(VK_SHIFT), ctrl: held(VK_CONTROL) });
                     if on.switching && !m.alt && !held(VK_MENU) {
