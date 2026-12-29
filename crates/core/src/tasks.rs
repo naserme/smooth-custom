@@ -116,14 +116,24 @@ pub struct Shortcut {
 }
 
 /// The pins, with those that cannot be started exchanged for the app they stand for. That is a helper pinned
-/// from its window, or a name that only the shortcut on the taskbar uses. If the program is in no list of apps, it
-/// goes by its path, and if there is more to it than the program, by the shortcut. A pin that nobody recognises
-/// stays as it is.
+/// from its window, or a name that only the shortcut on the taskbar uses. Argument-carrying shortcuts (such as
+/// a browser's Default profile) keep their `.lnk` path even when their app id matches an installed app. If the
+/// program is in no list of apps, it goes by its path, and if there is more to it than the program, by the shortcut.
+/// A pin that nobody recognises stays as it is.
 pub fn mend(pins: &[String], shortcuts: &[Shortcut], apps: &[(&str, &str)]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for p in pins {
+        let shortcut = shortcuts.iter().find(|s| s.id.eq_ignore_ascii_case(p));
+        if !apps.is_empty() {
+            if let Some(s) = shortcut.filter(|s| s.program.is_empty() && !s.file.is_empty()) {
+                let id = s.file.clone();
+                if !out.contains(&id) {
+                    out.push(id);
+                }
+                continue;
+            }
+        }
         let known = apps.iter().any(|a| a.0 == p);
-        let shortcut = shortcuts.iter().find(|s| s.id == *p);
         let exe = if p.contains(":\\") { p } else { shortcut.map_or("", |s| &s.program) };
         let app = if known { None } else { match_app("", exe, apps) };
         let id = match app {
@@ -140,11 +150,11 @@ pub fn mend(pins: &[String], shortcuts: &[Shortcut], apps: &[(&str, &str)]) -> V
     out
 }
 
-/// A window that names itself like a shortcut on the taskbar belongs to that one: it is how the profiles of a browser
-/// stay apart. Apps in the list keep their own names.
-pub fn own_shortcut<'a>(aumid: &str, shortcuts: &'a [Shortcut], apps: &[(&str, &str)]) -> Option<&'a str> {
+/// A window that names itself like an argument-carrying shortcut on the taskbar belongs to that one: it is how
+/// the profiles of a browser (including the Default profile) stay apart.
+pub fn own_shortcut<'a>(aumid: &str, shortcuts: &'a [Shortcut], _apps: &[(&str, &str)]) -> Option<&'a str> {
     let s = shortcuts.iter().find(|s| !aumid.is_empty() && s.id.eq_ignore_ascii_case(aumid))?;
-    (s.program.is_empty() && !s.file.is_empty() && !apps.iter().any(|a| a.0.eq_ignore_ascii_case(aumid))).then_some(&s.file)
+    (s.program.is_empty() && !s.file.is_empty()).then_some(&s.file)
 }
 
 #[cfg(test)]
@@ -209,13 +219,22 @@ mod tests {
     }
     #[test]
     fn profiles_of_a_browser_stay_apart() {
-        let apps = [("Browser", r"C:\B\browser.exe")];
+        let apps = [("Browser", r"C:\B\browser.exe"), ("Editor", r"C:\E\editor.exe")];
         let own = |n: u8| Shortcut { id: format!("Browser.UserData.Profile{n}"), program: String::new(), file: format!(r"C:\Pins\{n}\Browser.lnk") };
-        let shortcuts = [own(1), own(2), Shortcut { id: "Browser".into(), program: String::new(), file: r"C:\Pins\Browser.lnk".into() }];
-        let pins = s(&["Browser.UserData.Profile1", "Browser", "Browser.UserData.Profile2"]);
-        assert_eq!(mend(&pins, &shortcuts, &apps), s(&[r"C:\Pins\1\Browser.lnk", "Browser", r"C:\Pins\2\Browser.lnk"]));
+        let shortcuts = [
+            own(1),
+            own(2),
+            Shortcut { id: "Browser".into(), program: String::new(), file: r"C:\Pins\Default\Browser.lnk".into() },
+            Shortcut { id: "Editor".into(), program: r"C:\E\editor.exe".into(), file: r"C:\Pins\Editor.lnk".into() },
+        ];
+        let pins = s(&["Browser.UserData.Profile1", "Browser", "Browser.UserData.Profile2", "Editor"]);
+        let expected = s(&[r"C:\Pins\1\Browser.lnk", r"C:\Pins\Default\Browser.lnk", r"C:\Pins\2\Browser.lnk", "Editor"]);
+        assert_eq!(mend(&pins, &shortcuts, &apps), expected);
+        assert_eq!(mend(&expected, &shortcuts, &apps), expected, "idempotent");
+        assert_eq!(mend(&pins, &shortcuts, &[]), pins, "before apps are known");
+        assert_eq!(own_shortcut("Browser", &shortcuts, &apps), Some(r"C:\Pins\Default\Browser.lnk"));
+        assert_eq!(own_shortcut("Editor", &shortcuts, &apps), None);
         assert_eq!(own_shortcut("Browser.UserData.Profile2", &shortcuts, &apps), Some(r"C:\Pins\2\Browser.lnk"));
-        assert_eq!(own_shortcut("Browser", &shortcuts, &apps), None, "an app of its own");
         assert_eq!(own_shortcut("", &shortcuts, &apps), None);
         assert_eq!(own_shortcut("Browser.UserData.Profile3", &shortcuts, &apps), None);
     }

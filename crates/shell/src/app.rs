@@ -1270,9 +1270,10 @@ impl App {
     fn mend_pins(&mut self) {
         let st = &mut self.st;
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
-        let mend = |v: &[String]| smooth_core::tasks::mend(v, &st.shortcuts, &apps);
-        let (bar, start) = (st.cfg.bar.pins.as_deref().map(mend), st.cfg.bar.start_pins.as_deref().map(mend));
-        st.taskbar_pins = mend(&st.taskbar_pins);
+        let mend_bar = |v: &[String]| smooth_core::tasks::mend(v, &st.shortcuts, &apps);
+        let mend_start = |v: &[String]| smooth_core::tasks::mend(v, &[], &apps);
+        let (bar, start) = (st.cfg.bar.pins.as_deref().map(mend_bar), st.cfg.bar.start_pins.as_deref().map(mend_start));
+        st.taskbar_pins = mend_bar(&st.taskbar_pins);
         self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
     }
 
