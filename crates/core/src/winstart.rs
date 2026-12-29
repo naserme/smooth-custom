@@ -236,11 +236,11 @@ fn mix_columns(s: &mut [u8; 16]) {
 fn encrypt_block(rk: &[[u8; 16]; 15], block: &[u8; 16]) -> [u8; 16] {
     let mut s = *block;
     add_round_key(&mut s, &rk[0]);
-    for r in 1..14 {
+    for round_key in rk.iter().take(14).skip(1) {
         sub_bytes(&mut s);
         shift_rows(&mut s);
         mix_columns(&mut s);
-        add_round_key(&mut s, &rk[r]);
+        add_round_key(&mut s, round_key);
     }
     sub_bytes(&mut s);
     shift_rows(&mut s);
