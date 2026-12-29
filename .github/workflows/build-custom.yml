@@ -1,0 +1,73 @@
+name: build-custom
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUSTFLAGS: -Dwarnings
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable
+        run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked --keep-going
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked --bin smooth
+
+      - name: Verify custom features in smooth.exe
+        shell: pwsh
+        run: |
+          $exe = "target\release\smooth.exe"
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $exe))
+          $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+          $markers = @(
+            "Keyboard layout",
+            "Sync with Windows Start",
+            "Add to Smooth Start",
+            "New folder"
+          )
+          foreach ($m in $markers) {
+            if (-not $text.Contains($m)) {
+              throw "Expected marker missing from smooth.exe: $m"
+            }
+            Write-Host "OK marker: $m"
+          }
+          $item = Get-Item $exe
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+          Write-Host ("smooth.exe size={0} SHA256={1}" -f $item.Length, $hash)
+
+      - name: Upload smooth.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smooth-custom-exe
+          path: target/release/smooth.exe

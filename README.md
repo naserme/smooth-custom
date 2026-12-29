@@ -1,3 +1,14 @@
+> **Fork Notice (GPL-3.0-only):** This repository is a modified public fork of [fursonek/smooth](https://github.com/fursonek/smooth) (`v0.5.0`, licensed under GNU General Public License v3.0 — see [LICENSE](LICENSE)). Full credit for Smooth goes to its original author and contributors.
+>
+> **Custom Additions in `naserme/smooth-custom` (`v0.5.0-custom.9`):**
+> - **Start Menu Folders & Reordering:** 2×2 preview folders, `+ New folder` header button, rename/delete, drag-in/drag-out, mixed Windows 11 folder+pin ordering, and right-click `Move left` / `Move right`.
+> - **Two-Way Windows 11 Start Menu Sync:** Automatic & live bidirectional sync between Smooth Start and Windows 11 `start2.bin` (pure-Rust AES-256-CBC codec with backup protection and settings toggle).
+> - **Explorer Right-Click Integration:** `"Add to Smooth Start"` context menu for shortcuts/executables plus direct drag-and-drop onto Start/folders.
+> - **Customizable Windows Action Center (`Win+A`):** 24 toggleable quick-action tiles with an in-panel editor.
+> - **Windows Taskbar Jump Lists:** Native `CustomDestinations` + recent/frequent items inside taskbar right-click menus.
+> - **Browser Multi-Profile Taskbar Fix:** Preserves argument-carrying shortcuts (e.g., Chrome/Edge `--profile-directory=Default`) and groups their windows under the matching taskbar pin.
+> - **Live Keyboard Input Language Indicator & Switcher:** Shows `ENG` / `PER` (or ISO 639-2 code) in the status bar with instant chord updates, left-click cycling, and right-click language menu.
+
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
